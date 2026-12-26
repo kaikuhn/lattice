@@ -19,7 +19,6 @@ import * as node from './engine/node.js';
 import * as utils from './utils/utils.js';
 import * as add_exception from './ui/dialog_add_exception.js';
 import * as Executor from './system/executor.js';
-const exec = Executor;
 import * as movement from './window/movement.js';
 import * as stack from './engine/stack.js';
 import { WindowButtonsManager } from './system/window_buttons.js';
@@ -31,6 +30,7 @@ import * as WindowAttention from './ui/window_attention.js';
 import { Workspaces } from './system/workspaces.js';
 import { Gaps } from './system/gaps.js';
 import { Drag } from './window/drag.js';
+import { DisplayConfig } from './system/display_config.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Entity } from './core/ecs.js';
 import type { ExtEvent } from './core/events.js';
@@ -47,7 +47,6 @@ import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { OverviewLayoutManager } from './ui/overview_layout.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
-import { Fork } from './engine/fork.js';
 
 const display = (global as any).display;
 const wim = (global as any).window_manager;
@@ -99,13 +98,9 @@ const STYLESHEET_PATH = stylesheet_path('stylesheet');
 const STYLESHEET = Gio.File.new_for_path(STYLESHEET_PATH);
 const GNOME_VERSION = PACKAGE_VERSION;
 
-interface Display {
+export interface Display {
     area: Rectangle;
     ws: Rectangle;
-}
-
-interface Monitor extends Rectangle {
-    index: number;
 }
 
 interface Injection {
@@ -252,6 +247,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     gaps: Gaps = new Gaps(this);
 
     drag: Drag = new Drag(this);
+
+    display_config: DisplayConfig = new DisplayConfig(this);
 
     constructor() {
         const executor = new Executor.GLibExecutor<ExtEvent>();
@@ -774,7 +771,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                         break;
 
                     case GlobalEvent.MonitorsChanged:
-                        this.update_display_configuration(false);
+                        this.display_config.update_display_configuration(false);
                         break;
 
                     case GlobalEvent.OverviewShown:
@@ -988,54 +985,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     exit_modes() {
         this.tiler.exit(this);
         this.drag.hide_drag_hint();
-    }
-
-    find_monitor_to_retach(width: number, height: number): [number, Display] {
-        if (!this.settings.workspaces_only_on_primary()) {
-            for (const [index, display] of this.displays[1]) {
-                if (display.area.width == width && display.area.height == height) {
-                    return [index, display];
-                }
-            }
-        }
-
-        const primary = display.get_primary_monitor();
-        return [primary, this.displays[1].get(primary) as Display];
-    }
-
-    find_unused_workspace(monitor: number): [number, any] {
-        if (!this.auto_tiler) return [0, wom.get_workspace_by_index(0)];
-
-        let id = 0;
-
-        const tiled_windows = new Array<Window.ShellWindow>();
-
-        for (const [window] of this.auto_tiler.attached.iter()) {
-            const win = this.windows.get(window);
-
-            if (win && !win.reassignment && win.meta.get_monitor() === monitor) tiled_windows.push(win);
-        }
-
-        cancel: while (true) {
-            for (const window of tiled_windows) {
-                if (window.workspace_id() === id) {
-                    id += 1;
-                    continue cancel;
-                }
-            }
-
-            break;
-        }
-
-        let new_work;
-
-        if (id === wom.get_n_workspaces()) {
-            new_work = wom.append_new_workspace(true, Clutter.get_current_event_time());
-        } else {
-            new_work = wom.get_workspace_by_index(id);
-        }
-
-        return [id, new_work];
     }
 
     focus_left() {
@@ -1262,10 +1211,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.movements.remove(win);
         this.windows.remove(win);
         this.delete_entity(win);
-    }
-
-    on_display_move(_from_id: number, _to_id: number) {
-        if (!this.auto_tiler) return;
     }
 
     /** Triggered when a window has been focused */
@@ -1754,7 +1699,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         const workspace_manager = wom;
 
         this.connect(display as any, 'workareas-changed', () => {
-            this.update_display_configuration(true);
+            this.display_config.update_display_configuration(true);
         });
 
         this.size_changed_signal = this.connect(wim, 'size-change', (_, actor, event, _before, _after) => {
@@ -1993,7 +1938,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.prev_focused = [null, null];
         });
 
-        this.connect(St.ThemeContext.get_for_stage(((global as any).stage as any)) as any, 'notify::scale-factor', () => this.update_scale());
+        this.connect(St.ThemeContext.get_for_stage(((global as any).stage as any)) as any, 'notify::scale-factor', () => this.display_config.update_scale());
 
         // Modes
 
@@ -2609,247 +2554,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     should_ignore_workspace(monitor: number): boolean {
         return this.settings.workspaces_only_on_primary() && monitor !== display.get_primary_monitor();
-    }
-
-    update_display_configuration_before() { }
-
-    update_display_configuration(workareas_only: boolean) {
-        if (!this.auto_tiler || sessionMode.isLocked) return;
-
-        if (this.ignore_display_update) {
-            this.ignore_display_update = false;
-            return;
-        }
-
-        // Ignore the update if there are no monitors to assign to
-        if (layoutManager.monitors.length === 0) return;
-
-        const primary_display = display.get_primary_monitor();
-
-        const primary_display_ready = (ext: Ext): boolean => {
-            const mm = (global as any).backend.get_monitor_manager();
-            const lm = mm ? mm.get_logical_monitors().find((m: any) => m.get_number() === primary_display) : null;
-            const area = lm ? { x: lm.x, y: lm.y, width: lm.width, height: lm.height } : null;
-            const work_area = ext.monitor_work_area(primary_display);
-
-            if (!area || !work_area) return false;
-
-            return !(area.width === work_area.width && area.height === work_area.height);
-        };
-
-        function displays_ready(): boolean {
-            const mm = (global as any).backend.get_monitor_manager();
-            const logicalMonitors = mm ? mm.get_logical_monitors() : [];
-            const count = logicalMonitors.length;
-
-            if (count === 0) return false;
-
-            for (const lm of logicalMonitors) {
-                if (!lm) return false;
-                if (lm.width < 1 || lm.height < 1) return false;
-            }
-
-            return true;
-        }
-
-        if (!displays_ready() || !primary_display_ready(this)) {
-            if (this._timeouts['displays_updating'] != null) return;
-            if (this._timeouts['workareas_update'] != null) utils.source_remove(this._timeouts['workareas_update']);
-
-            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-                this.register_fn(() => {
-                    this.update_display_configuration(workareas_only);
-                });
-
-                if (this._timeouts['workareas_update'] === id) {
-                    this._timeouts['workareas_update'] = null;
-                }
-
-                return false;
-            });
-            this._timeouts['workareas_update'] = id;
-
-            return;
-        }
-
-        // Update every tree on each display with the new dimensions
-        const update_tiling = () => {
-            if (!this.auto_tiler) return;
-
-            for (const f of this.auto_tiler.forest.forks.values()) {
-                if (!f.is_toplevel) continue;
-
-                const display = this.monitor_work_area(f.monitor);
-
-                if (display) {
-                    const area = new Rect.Rectangle([display.x, display.y, display.width, display.height]);
-
-                    f.smart_gapped = false;
-                    f.set_area(area.clone());
-                    this.auto_tiler.update_toplevel(this, f, f.monitor, this.settings.smart_gaps());
-                }
-            }
-        };
-
-        type Migration = [Fork, number, Rectangle, boolean];
-
-        const migrations: Array<Migration> = [];
-
-        const apply_migrations = (assigned_monitors: Set<number>) => {
-            if (!migrations) return;
-
-            new exec.OnceExecutor<Migration, Migration[]>(migrations).start(
-                500,
-                ([fork, new_monitor, workspace, find_workspace]) => {
-                    let new_workspace;
-
-                    if (find_workspace) {
-                        if (assigned_monitors.has(new_monitor)) {
-                            [new_workspace] = this.find_unused_workspace(new_monitor);
-                        } else {
-                            assigned_monitors.add(new_monitor);
-                            new_workspace = 0;
-                        }
-                    } else {
-                        new_workspace = fork.workspace;
-                    }
-
-                    fork.migrate(this, forest, workspace, new_monitor, new_workspace);
-                    fork.set_ratio(fork.length() / 2);
-
-                    return true;
-                },
-                () => update_tiling(),
-            );
-        };
-
-        function mark_for_reassignment(ext: Ext, fork: Ecs.Entity) {
-            for (const win of forest.iter(fork, node.NodeKind.WINDOW)) {
-                if (win.inner.kind === 2) {
-                    const entity = win.inner.entity;
-                    const window = ext.windows.get(entity);
-                    if (window) window.reassignment = true;
-                }
-            }
-        }
-
-        const [old_primary, old_displays] = this.displays;
-
-        const changes = new Map<number, number>();
-
-        // Records which display's windows were moved to what new display's ID
-        for (const [entity, w] of this.windows.iter()) {
-            if (!w.actor_exists()) continue;
-
-            this.monitors.with(entity, ([mon]) => {
-                const assignment = mon === old_primary ? primary_display : w.meta.get_monitor();
-                changes.set(mon, assignment);
-            });
-        }
-
-        // Fetch a new list of monitors
-        const updated = new Map();
-
-        for (const monitor of layoutManager.monitors) {
-            const mon = monitor as unknown as Monitor;
-
-            const m_rect = new Rectangle([(monitor as any).x, (monitor as any).y, (monitor as any).width, (monitor as any).height]);
-            const ws = this.monitor_work_area(mon.index);
-
-            updated.set(mon.index, { area: m_rect, ws });
-        }
-
-        const forest = this.auto_tiler.forest;
-
-        if (old_displays.size === updated.size) {
-            update_tiling();
-
-            this.displays = [primary_display, updated];
-
-            return;
-        }
-
-        this.displays = [primary_display, updated];
-
-        if (utils.map_eq(old_displays, updated)) {
-            return;
-        }
-
-        if (this._timeouts['displays_updating'] != null) utils.source_remove(this._timeouts['displays_updating']);
-
-        if (this._timeouts['workareas_update'] != null) {
-            utils.source_remove(this._timeouts['workareas_update']);
-            this._timeouts['workareas_update'] = null;
-        }
-
-        // Delay actions in case of temporary connection loss
-        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
-            (() => {
-                if (!this.auto_tiler) return;
-
-                const toplevels = [];
-                const assigned_monitors = new Set<number>();
-
-                for (const [old_mon, new_mon] of changes) {
-                    if (old_mon === new_mon) assigned_monitors.add(new_mon);
-                }
-
-                for (const f of forest.forks.values()) {
-                    if (f.is_toplevel) {
-                        toplevels.push(f);
-
-                        let migration: null | [Fork, number, Rectangle, boolean] = null;
-
-                        const displays = this.displays[1];
-
-                        for (const [old_monitor, new_monitor] of changes) {
-                            const display = displays.get(new_monitor);
-
-                            if (!display) continue;
-
-                            if (f.monitor === old_monitor) {
-                                f.monitor = new_monitor;
-                                f.workspace = 0;
-                                migration = [f, new_monitor, display.ws, true];
-                            }
-                        }
-
-                        if (!migration) {
-                            const display = displays.get(f.monitor);
-                            if (display) {
-                                migration = [f, f.monitor, display.ws, false];
-                            }
-                        }
-
-                        if (migration) {
-                            mark_for_reassignment(this, migration[0].entity);
-                            migrations.push(migration);
-                        }
-                    }
-                }
-
-                apply_migrations(assigned_monitors);
-
-                return;
-            })();
-
-            if (this._timeouts['displays_updating'] === id) {
-                this._timeouts['displays_updating'] = null;
-            }
-            return false;
-        });
-        this._timeouts['displays_updating'] = id;
-    }
-
-    update_scale() {
-        const new_dpi = St.ThemeContext.get_for_stage(((global as any).stage as any)).scale_factor;
-        this.dpi = new_dpi;
-
-        // Reload gap and grid values using the new DPI to avoid scaling errors.
-        this.load_settings();
-
-        // Retile all forks with updated gap/grid values.
-        this.gaps.update_inner_gap();
     }
 
     update_snapped() {
