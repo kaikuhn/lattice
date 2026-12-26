@@ -130,6 +130,9 @@ jobs:
       - name: Type-check (lint)
         run: pnpm run lint
 
+      - name: Run tests
+        run: pnpm run test
+
       - name: Build extension
         run: make build
 
