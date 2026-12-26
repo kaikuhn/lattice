@@ -6,7 +6,6 @@ import * as log from '../utils/log.js';
 import * as Tiling from '../engine/tiling.js';
 import * as Window from '../window/window.js';
 import * as auto_tiler from '../engine/auto_tiler.js';
-import * as stack from '../engine/stack.js';
 import type { Entity } from '../core/ecs.js';
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
