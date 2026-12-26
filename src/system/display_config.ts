@@ -9,7 +9,7 @@ import { Fork } from '../engine/fork.js';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
-import type { Ext, Display } from '../extension.js';
+import type { Ext } from '../extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const { layoutManager, sessionMode } = Main;
@@ -25,19 +25,6 @@ export class DisplayConfig {
 
     constructor(ext: Ext) {
         this.ext = ext;
-    }
-
-    find_monitor_to_retach(width: number, height: number): [number, Display] {
-        if (!this.ext.settings.workspaces_only_on_primary()) {
-            for (const [index, display] of this.ext.displays[1]) {
-                if (display.area.width == width && display.area.height == height) {
-                    return [index, display];
-                }
-            }
-        }
-
-        const primary = display.get_primary_monitor();
-        return [primary, this.ext.displays[1].get(primary) as Display];
     }
 
     find_unused_workspace(monitor: number): [number, any] {
@@ -74,12 +61,6 @@ export class DisplayConfig {
 
         return [id, new_work];
     }
-
-    on_display_move(_from_id: number, _to_id: number) {
-        if (!this.ext.auto_tiler) return;
-    }
-
-    update_display_configuration_before() { }
 
     update_display_configuration(workareas_only: boolean) {
         if (!this.ext.auto_tiler || sessionMode.isLocked) return;

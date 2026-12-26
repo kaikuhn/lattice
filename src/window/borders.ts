@@ -6,8 +6,6 @@ export class Borders {
     ext: Ext;
     _bordered_entity: Entity | null = null;
 
-    private _border_cleanup_pending: boolean = false;
-
     constructor(ext: Ext) {
         this.ext = ext;
     }

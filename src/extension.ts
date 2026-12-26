@@ -98,7 +98,7 @@ const STYLESHEET_PATH = stylesheet_path('stylesheet');
 const STYLESHEET = Gio.File.new_for_path(STYLESHEET_PATH);
 const GNOME_VERSION = PACKAGE_VERSION;
 
-export interface Display {
+interface Display {
     area: Rectangle;
     ws: Rectangle;
 }
@@ -139,7 +139,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     private _signals_attached: boolean = false;
     _ext_soft_disabled: boolean = false; // True when the user has soft-disabled the extension from the panel
     private _focused_signal_connected: boolean = false;
-    private _restack_source: number | null = null;
     private _schedule_idle_sources: Set<number> = new Set();
     private _settings_signal_ids: Array<[any, number]> = [];
     private _log_level_cleanup: (() => void) | null = null;
@@ -147,8 +146,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     displays: [number, Map<number, Display>] = [0, new Map()]; // The known display configuration, for tracking monitor removals and changes
 
     dpi: number = St.ThemeContext.get_for_stage(((global as any).stage as any)).scale_factor; // The current scaling factor in GNOME Shell
-
-    drag_signal: null | SignalID = null;
 
     gap_inner: number = 0; // The number of pixels between windows
 
@@ -178,12 +175,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     init: boolean = true; // Initially set to true when the extension is initializing
 
     moved_by_mouse: boolean = false; // Set when a window is being moved by the mouse
-
-    private workareas_update: null | SignalID = null;
-
     private signals: Map<GObject.Object, Array<SignalID>> = new Map(); // Record of misc. global objects and their attached signals
-
-    workspace_signals: Map<any, Array<SignalID>> = new Map(); // Signals specifically attached to workspaces, for easy cleanup
 
     private size_requests: Map<GObject.Object, SignalID> = new Map();
 
@@ -233,7 +225,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     _indicator_updating: boolean = false;
 
     private _original_focus_change_on_pointer_rest: boolean | null = null;
-    private _destroyed: boolean = false;
     private _startup_complete_id: number = 0;
     private _osk_paused_entity: Entity | null = null;
     /** True while a bulk re-tile rebuild is in progress; suppresses move animation. */
@@ -530,7 +521,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     destroy() {
         this.drag.unset_grab_op();
         this.executor.stop();
-        this._destroyed = true;
 
         if (this._original_focus_change_on_pointer_rest !== null && this.settings.mutter) {
             try {
@@ -810,11 +800,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         return wom.get_active_workspace_index();
     }
 
-    actor_of(entity: Entity): null | Clutter.Actor {
-        const window = this.windows.get(entity);
-        return window ? window.meta.get_compositor_private() : null;
-    }
-
     /// Connects a callback signal to a GObject, and records the signal.
     connect(object: GObject.Object, property: string, callback: (...args: any) => boolean | void): SignalID {
         const signal = object.connect(property, callback);
@@ -823,19 +808,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             entry.push(signal);
         } else {
             this.signals.set(object, [signal]);
-        }
-
-        return signal;
-    }
-
-    /** Connects a callback signal to a workspace, and records it for later removal. */
-    connect_workspace(ws: any, property: string, callback: (...args: any) => boolean | void): SignalID {
-        const signal = ws.connect(property, callback);
-        const entry = this.workspace_signals.get(ws);
-        if (entry) {
-            entry.push(signal);
-        } else {
-            this.workspace_signals.set(ws, [signal]);
         }
 
         return signal;
@@ -1834,32 +1806,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.signals.clear();
 
-        const current_workspaces = [];
-        const n = (global as any).workspace_manager.get_n_workspaces();
-        for (let i = 0; i < n; i++) {
-            const w = (global as any).workspace_manager.get_workspace_by_index(i);
-            if (w) current_workspaces.push(w);
-        }
-
-        for (const [ws, signals] of this.workspace_signals) {
-            if (current_workspaces.includes(ws)) {
-                for (const signal of signals) {
-                    ws.disconnect(signal);
-                }
-            }
-        }
-        this.workspace_signals.clear();
-
         this._signals_attached = false;
         this._focused_signal_connected = false;
-    }
-
-    size_changed_block() {
-        utils.block_signal(wim, this.size_changed_signal);
-    }
-
-    size_changed_unblock() {
-        utils.unblock_signal(wim, this.size_changed_signal);
     }
 
     size_signals_block(win: Window.ShellWindow) {
@@ -1888,14 +1836,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         return matched;
-    }
-
-    *tiled_windows(): IterableIterator<Entity> {
-        for (const entity of this.entities()) {
-            if (this.contains_tag(entity, Tags.Tiled)) {
-                yield entity;
-            }
-        }
     }
 
     /// If the auto-tilable status of a window has changed, detach or attach the window.

@@ -25,7 +25,6 @@ const WST_OVERVIEW_KEY: string | null =
 let default_init_appswitcher: any;
 let default_getwindowlist_windowswitcher: any;
 let default_getcaption_windowpreview: any;
-let default_getcaption_workspace: any;
 
 /** Decorates skip_taskbar handling to include specific window types */
 export function show_skip_taskbar_windows(ext: Ext) {

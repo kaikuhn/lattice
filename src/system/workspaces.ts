@@ -478,40 +478,9 @@ export class Workspaces {
     on_workspace_removed(number: number) {
         this.disabled_workspaces.delete(number);
 
-        // Disconnect all signals for the removed workspace
-        const to_delete = [];
-        const current_workspaces = [];
-        const n = (global as any).workspace_manager.get_n_workspaces();
-        for (let i = 0; i < n; i++) {
-            const w = (global as any).workspace_manager.get_workspace_by_index(i);
-            if (w) current_workspaces.push(w);
-        }
-
-        for (const [ws] of this.ext.workspace_signals) {
-            if (!current_workspaces.includes(ws)) {
-                // Delete map reference to avoid leaks since workspace is removed.
-                to_delete.push(ws);
-            }
-        }
-        for (const ws of to_delete) {
-            this.ext.workspace_signals.delete(ws);
-        }
-
         this.on_workspace_modify(
             (current) => current > number,
             (prev) => prev - 1,
         );
-    }
-
-    /** Switch to a workspace by its index */
-    switch_to_workspace(id: number) {
-        const ws = this.workspace_by_id(id);
-        // workspace_by_id returns null when the index is out of range
-        if (ws) ws.activate(Clutter.get_current_event_time());
-    }
-
-    /** Fetch a workspace by its index */
-    workspace_by_id(id: number): Meta.Workspace | null {
-        return wom.get_workspace_by_index(id);
     }
 }
