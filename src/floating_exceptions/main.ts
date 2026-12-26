@@ -7,7 +7,6 @@ import Adw from 'gi://Adw?version=1';
 import GioUnix from 'gi://GioUnix?version=2.0';
 
 /** The directory that this script is executed from. */
-const SCRIPT_DIR = GLib.path_get_dirname(new Error().stack!.split(':')[0].slice(1));
 
 import * as config from './config.js';
 

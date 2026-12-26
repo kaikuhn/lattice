@@ -1,5 +1,4 @@
 import Gio from 'gi://Gio';
-import GObject from 'gi://GObject';
 import { get_current_path } from '../utils/paths.js';
 import * as utils from '../utils/utils.js';
 

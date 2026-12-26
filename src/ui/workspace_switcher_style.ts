@@ -2,12 +2,10 @@ import St from 'gi://St';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
-import Shell from 'gi://Shell';
 import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Utils from '../utils/utils.js';
 import * as log from '../utils/log.js';
-import type { Ext } from '../extension.js';
 
 
 // ── Version gate ─────────────────────────────────────────────────────────────

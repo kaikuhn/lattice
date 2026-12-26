@@ -1,4 +1,3 @@
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 // WorkspaceLayout is in workspace.js. Imported statically (it is always loaded as part of
 // the overview) so enable()/disable() can run synchronously with no import race to guard against.
 import { WorkspaceLayout } from 'resource:///org/gnome/shell/ui/workspace.js';
