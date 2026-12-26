@@ -1,7 +1,5 @@
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as Utils from '../utils/utils.js';
-import * as log from '../utils/log.js';
 
 import type { Ext } from '../extension.js';
 
@@ -22,7 +20,6 @@ import GLib from 'gi://GLib';
 
 
 import { get_current_path } from '../utils/paths.js';
-import { isGnome50 } from './workspace_switcher_style.js';
 import { apply_preset, PresetType } from '../engine/presets.js';
 
 
@@ -159,7 +156,6 @@ export class Indicator {
         }
         if (ext && this.toggle_workspace_tiled) {
             const workspace = ext.active_workspace();
-            const monitor = ext.active_monitor();
             const tiled = ext.workspaces.is_workspace_tiled(workspace);
             ext._indicator_updating = true;
             this.toggle_workspace_tiled.setToggleState(tiled);

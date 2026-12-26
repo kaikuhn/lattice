@@ -712,41 +712,6 @@ export class AutoTiler {
         return null;
     }
 
-    private fetch_mode(ext: Ext, win: ShellWindow): Result<ShellWindow, string> {
-
-        const prev = ext.previously_focused(win);
-
-        if (!prev) {
-            return Err('no window has been previously focused');
-        }
-
-        const onto = ext.windows.get(prev);
-
-        if (!onto) {
-            return Err('no focus window');
-        }
-
-        if (ecs.entity_eq(onto.entity, win.entity)) {
-            return Err('tiled window and attach window are the same window');
-        }
-
-        if (!onto.is_tilable(ext)) {
-            return Err('focused window is not tilable');
-        }
-
-        if (onto.meta.minimized) {
-            return Err('previous window was minimized');
-        }
-
-        if (!this.attached.contains(onto.entity)) {
-            return Err('focused window is not attached');
-        }
-
-        return onto.meta.get_monitor() == win.meta.get_monitor() && onto.workspace_id() == win.workspace_id()
-            ? Ok(onto)
-            : Err('window is not on the same monitor or workspace');
-    }
-
     private toggle_orientation_(ext: Ext, focused: ShellWindow): Result<void, string> {
         if (focused.is_maximized()) {
             return Err('cannot toggle maximized window');

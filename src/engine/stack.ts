@@ -13,7 +13,6 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 import Meta from 'gi://Meta';
-import Pango from 'gi://Pango';
 
 const ACTIVE_TAB = 'lattice-tab lattice-tab-active';
 const INACTIVE_TAB = 'lattice-tab lattice-tab-inactive';

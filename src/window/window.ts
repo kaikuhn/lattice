@@ -40,12 +40,6 @@ enum RESTACK_STATE {
     NORMAL,
 }
 
-enum RESTACK_SPEED {
-    RAISED = 50,
-    WORKSPACE_CHANGED = 100,
-    NORMAL = 150,
-}
-
 interface X11Info {
     normal_hints: once_cell.OnceCell<lib.SizeHint | null>;
     wm_role_: once_cell.OnceCell<string | null>;
@@ -333,13 +327,6 @@ export class ShellWindow {
         }
 
         return out;
-    }
-
-    private decoration(_ext: Ext, callback: (xid: string) => void): void {
-        if (this.may_decorate()) {
-            const xid = this.xid();
-            if (xid) callback(xid);
-        }
     }
 
     decoration_hide(ext: Ext): void {

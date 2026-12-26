@@ -3,7 +3,6 @@ import * as Forest from './engine/forest.js';
 import * as Ecs from './core/ecs.js';
 import * as Events from './core/events.js';
 import * as Focus from './window/focus.js';
-import * as Geom from './utils/geom.js';
 import * as GrabOp from './window/grab_op.js';
 import * as Keybindings from './system/keybindings.js';
 import * as Lib from './utils/lib.js';
@@ -58,7 +57,6 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
-import Shell from 'gi://Shell';
 import Meta from 'gi://Meta';
 import GObject from 'gi://GObject';
 // Mtk is available in GNOME 45+; all our supported versions (46-50) have it
@@ -1415,7 +1413,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         // Restore prev_focused so first-frame handler tiles the next window correctly.
         if (this.auto_tiler) {
             const ws_id = this.active_workspace();
-            const mon = this.active_monitor();
             const entity = this.workspace_active.get(ws_id);
             if (entity) {
                 const win = this.windows.get(entity);
