@@ -435,38 +435,12 @@ export class Workspaces {
         }
 
         if (this.ext.auto_tiler) {
-            for (const [entity, monitor] of this.ext.auto_tiler.forest.toplevel.values()) {
-                // Trees on these monitors always live on workspace 0.
-                if (this.ext.should_ignore_workspace(monitor[0])) continue;
-
-                if (condition(monitor[1])) {
-                    const value = modify(monitor[1]);
-                    monitor[1] = value;
-                    let fork = this.ext.auto_tiler.forest.forks.get(entity);
-                    if (fork) {
-                        fork.workspace = value;
-                        for (const child of this.ext.auto_tiler.forest.iter(entity)) {
-                            if (child.inner.kind === 1) {
-                                fork = this.ext.auto_tiler.forest.forks.get(child.inner.entity);
-                                if (fork) fork.workspace = value;
-                            } else if (child.inner.kind === 2) {
-                                window_move(this.ext, child.inner.entity, value);
-                            } else if (child.inner.kind === 3) {
-                                const stack = this.ext.auto_tiler.forest.stacks.get(child.inner.idx);
-                                if (stack) {
-                                    stack.workspace = value;
-
-                                    for (const entity of child.inner.entities) {
-                                        window_move(this.ext, entity, value);
-                                    }
-
-                                    stack.restack();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            this.ext.auto_tiler.forest.renumber_workspaces(
+                condition,
+                modify,
+                (monitor) => this.ext.should_ignore_workspace(monitor),
+                (entity, workspace) => window_move(this.ext, entity, workspace),
+            );
 
             // Fix phantom apps in dash
             for (const window of this.ext.windows.values()) {

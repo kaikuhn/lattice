@@ -90,6 +90,47 @@ export class Forest extends Ecs.World {
         fork.measure(this, ext, area, this.on_record());
     }
 
+    /** Moves every tree whose workspace matches `condition` to `modify(workspace)`, keeping its layout. */
+    renumber_workspaces(
+        condition: (current: number) => boolean,
+        modify: (current: number) => number,
+        skip_monitor: (monitor: number) => boolean,
+        on_window: (window: Entity, workspace: number) => void,
+    ) {
+        for (const [entity, monitor] of this.toplevel.values()) {
+            // Trees on these monitors always live on workspace 0.
+            if (skip_monitor(monitor[0])) continue;
+
+            if (condition(monitor[1])) {
+                const value = modify(monitor[1]);
+                monitor[1] = value;
+                let fork = this.forks.get(entity);
+                if (fork) {
+                    fork.workspace = value;
+                    for (const child of this.iter(entity)) {
+                        if (child.inner.kind === 1) {
+                            fork = this.forks.get(child.inner.entity);
+                            if (fork) fork.workspace = value;
+                        } else if (child.inner.kind === 2) {
+                            on_window(child.inner.entity, value);
+                        } else if (child.inner.kind === 3) {
+                            const stack = this.stacks.get(child.inner.idx);
+                            if (stack) {
+                                stack.workspace = value;
+
+                                for (const entity of child.inner.entities) {
+                                    on_window(entity, value);
+                                }
+
+                                stack.restack();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** Measures and arranges windows in the tree from the given fork to the specified area. */
     tile(ext: Ext, fork: Fork.Fork, area: Rectangle, ignore_reset: boolean = true) {
         this.measure(ext, fork, area);
