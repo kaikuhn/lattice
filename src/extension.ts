@@ -17,16 +17,21 @@ import * as auto_tiler from './engine/auto_tiler.js';
 import * as reconstruct from './engine/reconstruct.js';
 import * as node from './engine/node.js';
 import * as utils from './utils/utils.js';
-import * as add_exception from './ui/dialog_add_exception.js';
 import * as Executor from './system/executor.js';
-const exec = Executor;
 import * as movement from './window/movement.js';
 import * as stack from './engine/stack.js';
 import { WindowButtonsManager } from './system/window_buttons.js';
 
-
 import * as dbus_service from './system/dbus_service.js';
 import * as scheduler from './system/scheduler.js';
+import * as SkipTaskbar from './ui/skip_taskbar.js';
+import * as WindowAttention from './ui/window_attention.js';
+import { Workspaces } from './system/workspaces.js';
+import { Gaps } from './system/gaps.js';
+import { Drag } from './window/drag.js';
+import { DisplayConfig } from './system/display_config.js';
+import { Borders } from './window/borders.js';
+import { Exceptions } from './system/exceptions.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Entity } from './core/ecs.js';
 import type { ExtEvent } from './core/events.js';
@@ -42,10 +47,6 @@ import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { OverviewLayoutManager } from './ui/overview_layout.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
-
-
-
-import { Fork } from './engine/fork.js';
 
 const display = (global as any).display;
 const wim = (global as any).window_manager;
@@ -81,20 +82,14 @@ export let indicator: Indicator | null = null;
 export let workspace_number_indicator: WorkspaceNumberIndicator | null = null;
 export let quick_settings_indicator: any = null;
 
-const { cursor_rect, is_keyboard_op, is_resize_op, is_move_op } = Lib;
+const { cursor_rect } = Lib;
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const {
     layoutManager,
     overview,
     sessionMode,
-    windowAttentionHandler,
 } = Main;
 
-import { WindowSwitcherPopup } from 'resource:///org/gnome/shell/ui/altTab.js';
-import { Workspace } from 'resource:///org/gnome/shell/ui/workspace.js';
-// @ts-ignore
-import { WorkspaceThumbnail } from 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
-import { WindowPreview } from 'resource:///org/gnome/shell/ui/windowPreview.js';
 import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
 import * as Tags from './utils/tags.js';
 import { get_current_path } from './utils/paths.js';
@@ -103,13 +98,9 @@ const STYLESHEET_PATH = stylesheet_path('stylesheet');
 const STYLESHEET = Gio.File.new_for_path(STYLESHEET_PATH);
 const GNOME_VERSION = PACKAGE_VERSION;
 
-interface Display {
+export interface Display {
     area: Rectangle;
     ws: Rectangle;
-}
-
-interface Monitor extends Rectangle {
-    index: number;
 }
 
 interface Injection {
@@ -130,8 +121,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     // State
 
-
-
     button: any = null;
     button_gio_icon_auto_on: any = null;
     button_gio_icon_auto_off: any = null;
@@ -141,7 +130,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     conf_watch: null | [any, SignalID] = null;
 
     column_size: number = 32; // Column sizes in snap-to-grid
-
 
     _timeouts: { [key: string]: number | null } = {};
 
@@ -156,16 +144,12 @@ export class Ext extends Ecs.System<ExtEvent> {
     private _settings_signal_ids: Array<[any, number]> = [];
     private _log_level_cleanup: (() => void) | null = null;
 
-
     displays: [number, Map<number, Display>] = [0, new Map()]; // The known display configuration, for tracking monitor removals and changes
-
-    disabled_workspaces: Set<number> = new Set(); // Workspaces where tiling is manually disabled
 
     dpi: number = St.ThemeContext.get_for_stage(((global as any).stage as any)).scale_factor; // The current scaling factor in GNOME Shell
 
     drag_signal: null | SignalID = null;
 
-    exception_selecting: boolean = false; // If set, the user is currently selecting a window to add to floating exceptions
     gap_inner: number = 0; // The number of pixels between windows
 
     gap_inner_half: number = 0; // Exactly half of the value of the inner gap
@@ -199,12 +183,12 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     private signals: Map<GObject.Object, Array<SignalID>> = new Map(); // Record of misc. global objects and their attached signals
 
-    private workspace_signals: Map<any, Array<SignalID>> = new Map(); // Signals specifically attached to workspaces, for easy cleanup
+    workspace_signals: Map<any, Array<SignalID>> = new Map(); // Signals specifically attached to workspaces, for easy cleanup
 
     private size_requests: Map<GObject.Object, SignalID> = new Map();
 
     /** Stores windows that were focused on a workspace */
-    private workspace_active: Map<number, null | Entity> = new Map();
+    workspace_active: Map<number, null | Entity> = new Map();
 
     // Entity-component associations
 
@@ -238,8 +222,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     tiler: Tiling.Tiler = new Tiling.Tiler(this); // Calculates window placements when tiling and focus-switching
 
-
-
     theme_consistency_handler: ThemeConsistencyManager | null = null; // Manages theme consistency (session injection)
 
     panel_transparency_handler: PanelTransparencyManager | null = null; // Manages panel transparency CSS injection
@@ -248,10 +230,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     window_buttons_manager: WindowButtonsManager | null = null; // Manages window management buttons (min/max/close)
 
-
     _indicator_updating: boolean = false;
-    _bordered_entity: Entity | null = null;
-    private _border_cleanup_pending: boolean = false;
+
     private _original_focus_change_on_pointer_rest: boolean | null = null;
     private _destroyed: boolean = false;
     private _startup_complete_id: number = 0;
@@ -259,6 +239,18 @@ export class Ext extends Ecs.System<ExtEvent> {
     /** True while a bulk re-tile rebuild is in progress; suppresses move animation. */
     _batch_moving: boolean = false;
     executor: Executor.GLibExecutor<ExtEvent>;
+
+    workspaces: Workspaces = new Workspaces(this);
+
+    gaps: Gaps = new Gaps(this);
+
+    drag: Drag = new Drag(this);
+
+    display_config: DisplayConfig = new DisplayConfig(this);
+
+    borders: Borders = new Borders(this);
+
+    exceptions: Exceptions = new Exceptions(this);
 
     constructor() {
         const executor = new Executor.GLibExecutor<ExtEvent>();
@@ -277,7 +269,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         // settings must exist before keybindings (reads cleared-system-bindings)
         this.settings = new Settings.ExtensionSettings();
         this.keybindings = new Keybindings.Keybindings(this);
-        this.load_disabled_workspaces();
+        this.workspaces.load_disabled_workspaces();
 
         // Prevent GNOME Shell Wayland crashes inside focus_on_pointer_rest_callback
         this._original_focus_change_on_pointer_rest = null;
@@ -350,8 +342,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
         this._settings_signal_ids.push([this.settings.ext, id_ws_accent]);
 
-
-
         const id_theme_style = this.settings.ext.connect('changed::theme-consistency-style', () => {
             this.toggle_theme_consistency(this.settings.theme_consistency_style());
         });
@@ -361,7 +351,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         const id_panel_trans = this.settings.ext.connect('changed::panel-transparency', () => {
             this.toggle_panel_transparency(this.settings.panel_transparency());
             // Recompute top gap when transparency is toggled on/off
-            this.on_gap_top();
+            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_panel_trans]);
 
@@ -370,12 +360,12 @@ export class Ext extends Ecs.System<ExtEvent> {
                 this.settings.panel_transparency_opacity()
             );
             // Recompute top gap — opacity=0 enables the smart top gap
-            this.on_gap_top();
+            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_panel_opacity]);
 
         const id_panel_top_gap = this.settings.ext.connect('changed::panel-top-gap', () => {
-            this.on_gap_top();
+            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_panel_top_gap]);
 
@@ -447,8 +437,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.window_animation_handler.enable();
         this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
         this.toggle_panel_transparency(this.settings.panel_transparency(), false);
-
-
 
         this.overview_layout_manager = new OverviewLayoutManager(this);
         this.overview_layout_manager.enable();
@@ -540,7 +528,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     destroy() {
-        this.unset_grab_op();
+        this.drag.unset_grab_op();
         this.executor.stop();
         this._destroyed = true;
 
@@ -554,7 +542,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this._original_focus_change_on_pointer_rest = null;
         }
 
-
         for (const key of Object.keys(this._timeouts)) {
             const id = this._timeouts[key];
             if (id !== null) {
@@ -567,7 +554,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.injections_remove();
         this.signals_remove();
         this.exit_modes();
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
         this.keybindings.disable(this.keybindings.global).disable(this.keybindings.window_focus).disable(this.keybindings.workspace_numbers);
 
         for (const [obj, id] of this._settings_signal_ids) {
@@ -708,12 +695,12 @@ export class Ext extends Ecs.System<ExtEvent> {
 
                 switch (event.kind.event) {
                     case WindowEvent.Maximize:
-                        this.unset_grab_op();
+                        this.drag.unset_grab_op();
                         this.on_maximize(win);
                         break;
 
                     case WindowEvent.Minimize:
-                        this.unset_grab_op();
+                        this.drag.unset_grab_op();
                         this.on_minimize(win);
                         break;
 
@@ -737,7 +724,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                         break;
 
                     case WindowEvent.Workspace:
-                        this.on_workspace_changed(win);
+                        this.workspaces.on_workspace_changed(win);
                         break;
 
                     case WindowEvent.Fullscreen:
@@ -786,7 +773,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                         break;
 
                     case GlobalEvent.MonitorsChanged:
-                        this.update_display_configuration(false);
+                        this.display_config.update_display_configuration(false);
                         break;
 
                     case GlobalEvent.OverviewShown:
@@ -911,144 +898,9 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    exception_add(win: Window.ShellWindow) {
-        this.exception_selecting = false;
-        let d = new add_exception.AddExceptionDialog(
-            // Cancel
-            () => this.exception_dialog(),
-            // this_app
-            () => {
-                let wmclass = win.meta.get_wm_class();
-                if (wmclass !== null && wmclass.length === 0) {
-                    wmclass = win.name(this);
-                }
-
-                if (wmclass) this.conf.add_app_exception(wmclass);
-                this.exception_dialog();
-            },
-            // current-window
-            () => {
-                let wmclass = win.meta.get_wm_class();
-                if (wmclass) this.conf.add_window_exception(wmclass, win.title());
-                this.exception_dialog();
-            },
-            // Reload the tiling config on dialog close
-            () => {
-                this.conf.reload().then(() => {
-                    this.tiling_config_reapply();
-                }).catch((e: any) => log.error(e));
-            },
-        );
-        d.open();
-    }
-
-    exception_dialog() {
-        let path = get_current_path() + '/floating_exceptions/main.js';
-
-        const event_handler = (event: string): boolean => {
-            switch (event) {
-                case 'MODIFIED':
-                    this.register_fn(() => {
-                        this.conf.reload().then(() => {
-                            this.tiling_config_reapply();
-                        }).catch((e: any) => log.error(e));
-                    });
-                    break;
-                case 'SELECT':
-                    this.register_fn(() => this.exception_select());
-                    return false;
-            }
-
-            return true;
-        };
-
-        const ipc = utils.async_process_ipc(['gjs', '--module', path]);
-
-        if (ipc) {
-            const generator = (stdout: any, res: any) => {
-                try {
-                    const [bytes] = stdout.read_line_finish(res);
-                    if (bytes) {
-                        if (event_handler((new TextDecoder().decode(bytes) as string).trim())) {
-                            ipc.stdout.read_line_async(0, ipc.cancellable, generator);
-                        }
-                    }
-                } catch (why) {
-                    log.error(`failed to read response from floating exceptions dialog: ${why}`);
-                }
-            };
-
-            ipc.stdout.read_line_async(0, ipc.cancellable, generator);
-        }
-    }
-
-
-    exception_select() {
-        if (this._timeouts['exception_select_timeout'] != null) {
-            utils.source_remove(this._timeouts['exception_select_timeout']);
-        }
-        const id = GLib.timeout_add(GLib.PRIORITY_LOW, 500, () => {
-            this.exception_selecting = true;
-            (Main as any).overview.show();
-            if (this._timeouts['exception_select_timeout'] === id) {
-                this._timeouts['exception_select_timeout'] = null;
-            }
-            return false;
-        });
-        this._timeouts['exception_select_timeout'] = id;
-    }
-
     exit_modes() {
         this.tiler.exit(this);
-        this.hide_drag_hint();
-    }
-
-    find_monitor_to_retach(width: number, height: number): [number, Display] {
-        if (!this.settings.workspaces_only_on_primary()) {
-            for (const [index, display] of this.displays[1]) {
-                if (display.area.width == width && display.area.height == height) {
-                    return [index, display];
-                }
-            }
-        }
-
-        const primary = display.get_primary_monitor();
-        return [primary, this.displays[1].get(primary) as Display];
-    }
-
-    find_unused_workspace(monitor: number): [number, any] {
-        if (!this.auto_tiler) return [0, wom.get_workspace_by_index(0)];
-
-        let id = 0;
-
-        const tiled_windows = new Array<Window.ShellWindow>();
-
-        for (const [window] of this.auto_tiler.attached.iter()) {
-            const win = this.windows.get(window);
-
-            if (win && !win.reassignment && win.meta.get_monitor() === monitor) tiled_windows.push(win);
-        }
-
-        cancel: while (true) {
-            for (const window of tiled_windows) {
-                if (window.workspace_id() === id) {
-                    id += 1;
-                    continue cancel;
-                }
-            }
-
-            break;
-        }
-
-        let new_work;
-
-        if (id === wom.get_n_workspaces()) {
-            new_work = wom.append_new_workspace(true, Clutter.get_current_event_time());
-        } else {
-            new_work = wom.get_workspace_by_index(id);
-        }
-
-        return [id, new_work];
+        this.drag.hide_drag_hint();
     }
 
     focus_left() {
@@ -1164,7 +1016,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             const n = wom.get_n_workspaces();
             insert_workspace.call(Main.wm, pos);
             if (wom.get_n_workspaces() > n) {
-                this.on_workspace_modify(
+                this.workspaces.on_workspace_modify(
                     (current) => current >= pos,
                     (current) => current + 1,
                 );
@@ -1179,8 +1031,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     load_settings() {
-        this.set_gap_inner(this.settings.gap_inner());
-        this.set_gap_outer(this.settings.gap_outer());
+        this.gaps.set_gap_inner(this.settings.gap_inner());
+        this.gaps.set_gap_outer(this.settings.gap_outer());
         this.gap_inner_prev = this.gap_inner;
         this.gap_outer_prev = this.gap_outer;
 
@@ -1188,7 +1040,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.row_size = this.settings.row_size() * this.dpi;
 
         // Recompute the effective top gap after loading all gap settings
-        this.compute_gap_top();
+        this.gaps.compute_gap_top();
     }
 
     monitor_work_area(monitor: number): Rectangle {
@@ -1202,130 +1054,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         const lm = mm ? mm.get_logical_monitors().find((m: any) => m.get_number() === monitor) : null;
         const rect = lm ? { x: lm.x, y: lm.y, width: lm.width, height: lm.height } : null;
         return rect ? Rect.Rectangle.from_meta(rect as any) : null;
-    }
-
-    on_active_workspace_changed() {
-        const target_ws = wom.get_active_workspace_index();
-
-        this.register_fn(() => {
-            this.exit_modes();
-            this.hide_all_borders(true);
-            this.restack();
-
-            // Always update the workspace tiling toggle when switching workspaces
-            if (indicator) {
-                indicator.update_workspace_tiling_state();
-            }
-
-            if (wom.get_active_workspace_index() !== target_ws) {
-                log.debug(
-                    `on_active_workspace_changed: stale event — target was ${target_ws}, ` +
-                    `now ${wom.get_active_workspace_index()}, skipping activation`,
-                );
-                return;
-            }
-
-            const activate_window = (window: Window.ShellWindow) => {
-                if (window.workspace_id() !== target_ws) {
-                    log.debug(
-                        `on_active_workspace_changed: refusing to activate ${window.meta.get_wm_class()} — ` +
-                        `its workspace ${window.workspace_id()} != target ${target_ws}`,
-                    );
-                    return;
-                }
-
-                this.on_focused(window);
-                window.activate(true);
-                this.prev_focused = [null, window.entity];
-            };
-
-            const focused = this.focus_window();
-            if (focused && focused.same_workspace()) {
-                log.debug(
-                    `on_active_workspace_changed: activating focused window ${focused.meta.get_wm_class()} ` +
-                    `on target ws ${target_ws}`,
-                );
-                activate_window(focused);
-                return;
-            }
-
-            // Activate the last-active window on workspace.
-            const workspace_id = this.active_workspace();
-            const active = this.workspace_active.get(workspace_id);
-            if (active) {
-                const win = this.windows.get(active);
-                if (win && win.actor_exists() && win.same_workspace()) {
-                    activate_window(win);
-                    return;
-                }
-            }
-
-            // If window was not found, activate the first window on workspace.
-            const workspace = wom.get_workspace_by_index(workspace_id);
-            if (workspace) {
-                for (const win of workspace.list_windows()) {
-                    const window = this.get_window(win);
-                    if (window && !window.meta.minimized) {
-                        activate_window(window);
-                        return;
-                    }
-                }
-            }
-        });
-    }
-
-    is_workspace_tiled(id: number): boolean {
-        return !this.disabled_workspaces.has(id);
-    }
-
-    load_disabled_workspaces() {
-        try {
-            const raw = this.settings.disabled_workspaces_raw();
-            const parsed: number[] = raw ? JSON.parse(raw) : [];
-            const n = wom.get_n_workspaces();
-            this.disabled_workspaces = new Set(parsed.filter(id => id >= 0 && id < n));
-        } catch (e) {
-            log.error(`failed to parse persisted disabled workspaces: ${e}`);
-            this.disabled_workspaces = new Set();
-        }
-    }
-
-    private persist_disabled_workspaces() {
-        try {
-            this.settings.set_disabled_workspaces_raw(JSON.stringify([...this.disabled_workspaces]));
-        } catch (e) {
-            log.error(`failed to persist disabled workspaces: ${e}`);
-        }
-    }
-
-    workspace_tiling_set(id: number, tiled: boolean) {
-        if (tiled) {
-            this.disabled_workspaces.delete(id);
-            if (this.auto_tiler) {
-                for (const window of this.windows.values()) {
-                    if (window.workspace_id() === id && window.is_tilable(this)) {
-                        if (!this.auto_tiler.attached.contains(window.entity)) {
-                            this.auto_tiler.auto_tile(this, window);
-                        }
-                    }
-                }
-            }
-        } else {
-            this.disabled_workspaces.add(id);
-            if (this.auto_tiler) {
-                for (const window of this.windows.values()) {
-                    if (window.workspace_id() === id) {
-                        this.auto_tiler.detach_window(this, window.entity);
-                    }
-                }
-            }
-        }
-
-        this.persist_disabled_workspaces();
-
-        if (indicator) {
-            indicator.update_workspace_tiling_state();
-        }
     }
 
     on_destroy(win: Entity) {
@@ -1351,7 +1079,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         const stack = window.stack;
-
 
         this.window_signals.take_with(win, (signals) => {
             for (const signal of signals) {
@@ -1402,10 +1129,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.delete_entity(win);
     }
 
-    on_display_move(_from_id: number, _to_id: number) {
-        if (!this.auto_tiler) return;
-    }
-
     /** Triggered when a window has been focused */
     on_focused(win: Window.ShellWindow) {
         if (this.tiler.window !== null && !Ecs.entity_eq(win.entity, this.tiler.window)) this.tiler.exit(this);
@@ -1415,8 +1138,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.size_signals_unblock(win);
 
-        if (this.exception_selecting) {
-            this.exception_add(win);
+        if (this.exceptions.exception_selecting) {
+            this.exceptions.exception_add(win);
         }
 
         // Track history of focused windows, but do not permit duplicates.
@@ -1432,7 +1155,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.unmaximize_workspace(win);
 
-        this.show_border_on_focused();
+        this.borders.show_border_on_focused();
 
         if (this.auto_tiler && win.is_tilable(this) && this.prev_focused[0] !== null) {
             const prev = this.windows.get(this.prev_focused[0]);
@@ -1502,67 +1225,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
     }
 
-    show_border_on_focused() {
-        if (!this.settings.active_hint()) {
-            this.hide_all_borders();
-            return;
-        }
-
-        const overlay_all = this.settings.active_hint_overlay_all_windows();
-        if (overlay_all) {
-            for (const window of this.windows.values()) {
-                if (window.same_workspace()) {
-                    window.show_border();
-                } else {
-                    window.hide_border();
-                }
-            }
-            this._bordered_entity = this.focus_window()?.entity ?? null;
-        } else {
-            const focus = this.focus_window();
-
-            if (!focus && Window.clutter_focus_is_shell_panel()) return;
-
-            // Refresh style for already bordered window to reflect live setting changes.
-            if (focus && this._bordered_entity === focus.entity) {
-                if (focus.border && focus.border.visible) {
-                    focus.update_border_style();
-                    return;
-                }
-            }
-            if (focus && Window.clutter_focus_is_shell_panel() && this._bordered_entity !== null) return;
-
-            this.hide_all_borders();
-            if (focus && focus.same_workspace()) {
-                focus.show_border();
-                this._bordered_entity = focus.entity;
-            }
-        }
-    }
-
-    private reassert_focused_hint_stack() {
-        if (!this.settings.active_hint()) return;
-        if (this._bordered_entity === null) return;
-
-        const win = this.windows.get(this._bordered_entity);
-        if (!win || !win.border || !win.border.visible) return;
-        if (win.meta.is_fullscreen() || win.meta.minimized) return;
-
-        const actor = win.meta.get_compositor_private() as any;
-        const parent = actor?.get_parent();
-        if (!actor || !parent) return;
-
-        win.stack_border_above_window(actor, parent, win.border);
-    }
-
-    hide_all_borders(instant: boolean = false) {
-        for (const window of this.windows.values()) {
-            window.hide_border();
-        }
-        this._bordered_entity = null;
-        Window.cleanup_main_loop_sources();
-    }
-
     maximized_on_active_display(): boolean {
         const aws = this.workspace_id();
         for (const window of this.windows.values()) {
@@ -1575,29 +1237,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         return false;
-    }
-
-    on_gap_inner() {
-        const current = this.settings.gap_inner();
-        this.set_gap_inner(current);
-        const prev_gap = this.gap_inner_prev / 4 / this.dpi;
-
-        if (current != prev_gap) {
-            this.update_inner_gap();
-        }
-    }
-
-    update_inner_gap() {
-        if (this.auto_tiler) {
-            for (const [entity] of this.auto_tiler.forest.toplevel.values()) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
-                if (fork) {
-                    this.auto_tiler.tile(this, fork, fork.area);
-                }
-            }
-        } else {
-            this.update_snapped();
-        }
     }
 
     /** Unmaximize any maximized windows on the same workspace. */
@@ -1626,209 +1265,6 @@ export class Ext extends Ecs.System<ExtEvent> {
                     Lib.unmaximize(compare.meta);
                 }
             }
-        }
-    }
-
-    on_gap_outer() {
-        const current = this.settings.gap_outer();
-        this.set_gap_outer(current);
-
-        const prev_gap = this.gap_outer_prev / 4 / this.dpi;
-        const diff = current - prev_gap;
-
-        if (diff != 0) {
-            this.set_gap_outer(current);
-            this.compute_gap_top();
-            this.update_outer_gap(diff);
-        }
-    }
-
-    /** Recompute gap_top based on panel transparency state */
-    compute_gap_top() {
-        const is_fully_transparent = this.settings.panel_transparency()
-            && this.settings.panel_transparency_opacity() === 0;
-        if (is_fully_transparent) {
-            this.gap_top = this.settings.panel_top_gap() * 4 * this.dpi;
-        } else {
-            this.gap_top = this.gap_outer;
-        }
-    }
-
-    /** Called when panel-top-gap setting changes */
-    on_gap_top() {
-        const was = this.gap_top;
-        this.compute_gap_top();
-        const diff_top = (this.gap_top - was) / 4 / this.dpi;
-        if (diff_top !== 0) {
-            this.update_top_gap(diff_top);
-        }
-    }
-
-    /** Re-tile all toplevel forks to apply a changed top-side gap */
-    update_top_gap(_diff: number) {
-        if (this.auto_tiler) {
-            for (const [entity] of this.auto_tiler.forest.toplevel.values()) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
-                if (fork) {
-                    this.auto_tiler.update_toplevel(
-                        this, fork, fork.monitor, this.settings.smart_gaps()
-                    );
-                }
-            }
-        }
-    }
-
-    update_outer_gap(diff: number) {
-        if (this.auto_tiler) {
-            for (const [entity] of this.auto_tiler.forest.toplevel.values()) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
-
-                if (fork) {
-                    fork.area.array[0] += diff * 4;
-                    fork.area.array[1] += diff * 4;
-                    fork.area.array[2] -= diff * 8;
-                    fork.area.array[3] -= diff * 8;
-
-                    this.auto_tiler.tile(this, fork, fork.area);
-                }
-            }
-        } else {
-            this.update_snapped();
-        }
-    }
-
-    /** Triggered when a grab operation has been ended */
-    on_grab_end(meta: Meta.Window, op?: any, drop_cursor?: Rect.Rectangle) {
-        // Guard: Skip if grab_op is null on a non-overview drag to prevent handling a double-fired drop.
-        if (this.grab_op === null && op !== undefined) {
-            return;
-        }
-
-        // Capture cursor NOW, before any deferred execution moves it.
-        if (!drop_cursor) {
-            drop_cursor = cursor_rect();
-        }
-
-        const win = this.get_window(meta);
-
-        if (win !== null) {
-            win.grab = false;
-        }
-
-        if (null === win || (!win.is_tilable(this) && !win.is_eligible_for_tiling(this))) {
-            this.unset_grab_op();
-            return;
-        }
-
-        this.on_grab_end_(win, op, drop_cursor);
-        this.unset_grab_op();
-    }
-
-    on_grab_end_(win: Window.ShellWindow, op?: any, drop_cursor?: Rect.Rectangle) {
-        this.moved_by_mouse = true;
-        this.size_signals_unblock(win);
-
-        if (win.meta && win.meta.minimized) {
-            this.on_minimize(win);
-            return;
-        }
-
-        if (win.is_maximized()) {
-            return;
-        }
-
-        const grab_op = this.grab_op;
-
-        if (this.auto_tiler && op === undefined) {
-            const is_floating = this.contains_tag(win.entity, Tags.Floating);
-            const mon = this.monitors.get(win.entity);
-            if (mon) {
-                const rect = win.meta.get_work_area_for_monitor(mon[0]);
-                const drop_cur = drop_cursor ?? cursor_rect();
-                if (rect && Rect.Rectangle.from_meta(rect as any).contains(drop_cur)) {
-                    if (is_floating) {
-                        if (this.settings.snap_to_grid()) {
-                            this.tiler.snap(this, win);
-                        }
-                    } else {
-                        this.auto_tiler.reflow(this, win.entity);
-                    }
-                } else {
-                    this.auto_tiler.on_drop(this, win, true, drop_cursor);
-                }
-            }
-
-            return;
-        }
-
-        if (!(grab_op && Ecs.entity_eq(grab_op.entity, win.entity))) {
-            log.error(`grabbed entity is not the same as the one that was dropped`);
-            return;
-        }
-
-        if (this.auto_tiler) {
-            const crect = win.rect();
-            const rect = grab_op.rect;
-            const is_floating = this.contains_tag(win.entity, Tags.Floating);
-
-            if (is_move_op(op)) {
-                const cmon = win.meta.get_monitor();
-                const prev_mon = this.monitors.get(win.entity);
-                const mon_drop = prev_mon ? prev_mon[0] !== cmon : false;
-
-                this.monitors.insert(win.entity, [win.meta.get_monitor(), win.workspace_id()]);
-
-                if (rect.x != crect.x || rect.y != crect.y) {
-                    if (rect.contains(drop_cursor ?? cursor_rect())) {
-                        if (this.auto_tiler.attached.contains(win.entity)) {
-                            this.auto_tiler.on_drop(this, win, mon_drop, drop_cursor);
-                        } else if (is_floating) {
-                            if (this.settings.snap_to_grid()) {
-                                this.tiler.snap(this, win);
-                            }
-                        } else {
-                            this.auto_tiler.reflow(this, win.entity);
-                        }
-                    } else {
-                        this.auto_tiler.on_drop(this, win, mon_drop, drop_cursor);
-                    }
-                }
-            } else {
-                const fork_entity = this.auto_tiler.attached.get(win.entity);
-                if (fork_entity) {
-                    const forest = this.auto_tiler.forest;
-                    const fork = forest.forks.get(fork_entity);
-                    if (fork) {
-                        if (win.stack) {
-                            const tab_dimension = this.dpi * stack.TAB_HEIGHT;
-                            crect.height += tab_dimension;
-                            crect.y -= tab_dimension;
-                        }
-
-                        const top_level = forest.find_toplevel(this.workspace_id());
-                        if (top_level) {
-                            crect.clamp((forest.forks.get(top_level) as Fork).area);
-                        }
-
-                        const movement = grab_op.operation(crect);
-
-                        if (this.movement_is_valid(win, movement)) {
-                            forest.resize(this, fork_entity, fork, win.entity, movement, crect);
-                            forest.arrange(this, fork.workspace);
-                        } else {
-                            forest.tile(this, fork, fork.area);
-                        }
-                    } else {
-                        log.error(`no fork component found`);
-                    }
-                } else if (is_floating && this.settings.snap_to_grid()) {
-                    this.tiler.snap(this, win);
-                } else {
-                    if (!this.auto_tiler) log.debug('on_grab_end_: no fork entity for ' + win.name(this));
-                }
-            }
-        } else if (this.settings.snap_to_grid()) {
-            this.tiler.snap(this, win);
         }
     }
 
@@ -1871,362 +1307,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         return true;
     }
 
-    workspace_window_move(win: Window.ShellWindow, prev_monitor: number, next_monitor: number) {
-        const prev_area = win.meta.get_work_area_for_monitor(prev_monitor);
-        const next_area = win.meta.get_work_area_for_monitor(next_monitor);
-
-        if (prev_area && next_area && prev_area.width > 0 && prev_area.height > 0) {
-            // get the current window rect
-            const rect = win.rect();
-
-            let h_ratio: number = 1;
-            let w_ratio: number = 1;
-
-            h_ratio = next_area.height / prev_area.height;
-            rect.height = rect.height * h_ratio;
-
-            w_ratio = next_area.width / prev_area.width;
-            rect.width = rect.width * w_ratio;
-
-            if (next_area.x < prev_area.x) {
-                rect.x = ((next_area.x + rect.x - prev_area.x) / prev_area.width) * next_area.width;
-            } else if (next_area.x > prev_area.x) {
-                rect.x = (rect.x / prev_area.width) * next_area.width + next_area.x;
-            }
-
-            if (next_area.y < prev_area.y) {
-                rect.y = ((next_area.y + rect.y - prev_area.y) / prev_area.height) * next_area.height;
-            } else if (next_area.y > prev_area.y) {
-                rect.y = (rect.y / prev_area.height) * next_area.height + next_area.y;
-            }
-
-            if (this.auto_tiler) {
-                if (this.is_floating(win)) {
-                    Lib.unmaximize(win.meta);
-                }
-
-                this.register(Events.window_move(this, win, rect));
-            } else {
-                win.move(this, rect, () => { });
-                // if the resulting dimensions of rect == next
-                if (rect.width == next_area.width && rect.height == next_area.height) {
-                    Lib.maximize(win.meta);
-                }
-            }
-        }
-    }
-
-    move_monitor(direction: Meta.DisplayDirection) {
-        const win = this.focus_window();
-        if (!win) return;
-
-        const prev_monitor = win.meta.get_monitor();
-        const next_monitor = Tiling.locate_monitor(win, direction);
-
-        if (next_monitor !== null) {
-            if (this.auto_tiler && !this.is_floating(win)) {
-                win.ignore_detach = true;
-                this.auto_tiler.detach_window(this, win.entity);
-                this.auto_tiler.attach_to_workspace(this, win, [next_monitor[0], win.workspace_id()]);
-            } else {
-                this.workspace_window_move(win, prev_monitor, next_monitor[0]);
-            }
-        }
-
-        win.activate_after_move = true;
-    }
-
-    /** Places window onto the nearest window of a given workspace */
-    private workspace_place_on_nearest_window(auto_tiler: auto_tiler.AutoTiler, win: Window.ShellWindow, ws: Meta.Workspace, monitor: number) {
-        const src = win.meta.get_frame_rect();
-
-        auto_tiler.detach_window(this, win.entity);
-
-        const index = ws.index();
-        const coord: [number, number] = [src.x, src.y];
-
-        let nearest_window = null;
-        let nearest_distance = null;
-
-        for (const [entity, window] of this.windows.iter()) {
-            const other_monitor = window.meta.get_monitor();
-            const other_index = window.meta.get_workspace().index();
-            if (
-                !this.contains_tag(entity, Tags.Floating) &&
-                other_monitor == monitor &&
-                other_index === index &&
-                !Ecs.entity_eq(win.entity, window.entity)
-            ) {
-                const other_rect = window.rect();
-                const other_coord: [number, number] = [other_rect.x, other_rect.y];
-                const distance = Geom.distance(coord, other_coord);
-                if (nearest_distance === null || nearest_distance > distance) {
-                    nearest_window = window;
-                    nearest_distance = distance;
-                }
-            }
-        }
-
-        if (nearest_window === null) {
-            auto_tiler.attach_to_workspace(this, win, [monitor, index]);
-        } else {
-            auto_tiler.attach_to_window(this, nearest_window, win, { src }, false);
-        }
-    }
-
-    private workspace_move_window_to(win: Window.ShellWindow, neighbor: Meta.Workspace) {
-        const monitor = win.meta.get_monitor();
-        if (this.auto_tiler && win.is_tilable(this)) {
-            win.ignore_detach = true;
-
-            this.workspace_place_on_nearest_window(this.auto_tiler, win, neighbor, monitor);
-
-            if (win.meta.minimized) {
-                this.size_signals_block(win);
-                win.meta.change_workspace_by_index(neighbor.index(), false);
-                this.size_signals_unblock(win);
-            }
-        } else {
-            this.workspace_window_move(win, monitor, monitor);
-        }
-
-        this.workspace_active.set(neighbor.index(), win.entity);
-
-        win.activate_after_move = true;
-    }
-
-    switch_to_workspace_index(index: number) {
-        const ws = this.workspace_by_number(index);
-        if (!ws || ws.index() === wom.get_active_workspace_index()) return;
-
-        Main.wm.actionMoveWorkspace(ws as any);
-    }
-
-    move_to_workspace_index(index: number) {
-        const win = this.focus_window();
-        if (!win) return;
-
-        const target = this.workspace_by_number(index);
-        const current = win.meta.get_workspace();
-        if (!target || !current || target.index() === current.index()) return;
-
-        this.workspace_move_window_to(win, target);
-
-        this.size_signals_block(win);
-        win.meta.change_workspace_by_index(target.index(), true);
-        target.activate_with_focus(win.meta, Clutter.get_current_event_time());
-        this.size_signals_unblock(win);
-
-        if (this.auto_tiler) this.restack();
-    }
-
-    // Past the last workspace: dynamic mode uses the trailing empty one, static mode does nothing.
-    private workspace_by_number(index: number): Meta.Workspace | null {
-        const n = wom.get_n_workspaces();
-        if (index >= n) {
-            if (!this.settings.dynamic_workspaces()) return null;
-            index = n - 1;
-        }
-        return wom.get_workspace_by_index(index);
-    }
-
-    /** Moves the focused window across workspaces and displays */
-    move_workspace(direction: Meta.DisplayDirection) {
-        const win = this.focus_window();
-        if (!win) return;
-
-        /** Move a window between workspaces */
-        const workspace_move = (direction: Meta.MotionDirection) => {
-            const ws = win.meta.get_workspace();
-            let neighbor = ws.get_neighbor(direction);
-
-            const last_window = (): boolean => {
-                const last = wom.get_n_workspaces() - 2 === ws.index() && ws.n_windows === 1;
-                return last;
-            };
-
-            const move_to_neighbor = (neighbor: Meta.Workspace) => this.workspace_move_window_to(win, neighbor);
-
-            if (neighbor && neighbor.index() !== ws.index()) {
-                move_to_neighbor(neighbor);
-            } else if (direction === Meta.MotionDirection.DOWN && !last_window()) {
-                if (this.settings.dynamic_workspaces()) {
-                    neighbor = wom.append_new_workspace(false, Clutter.get_current_event_time());
-                } else {
-                    return;
-                }
-            } else if (direction === Meta.MotionDirection.UP && ws.index() === 0) {
-                if (this.settings.dynamic_workspaces()) {
-                    // Add a new workspace, to push everyone to free up the first one
-                    wom.append_new_workspace(false, Clutter.get_current_event_time());
-
-                    // Move everything one workspace down
-                    this.on_workspace_modify(
-                        () => true,
-                        (current) => current + 1,
-                        true,
-                    );
-
-                    neighbor = wom.get_workspace_by_index(0) as any;
-
-                    if (!neighbor) return;
-
-                    move_to_neighbor(neighbor);
-                } else {
-                    return;
-                }
-            } else {
-                return;
-            }
-
-            this.size_signals_block(win);
-            win.meta.change_workspace_by_index(neighbor.index(), true);
-            neighbor.activate_with_focus(win.meta, Clutter.get_current_event_time());
-            this.size_signals_unblock(win);
-        };
-
-        switch (direction) {
-            case Meta.DisplayDirection.DOWN:
-                workspace_move(Meta.MotionDirection.DOWN);
-                break;
-
-            case Meta.DisplayDirection.UP:
-                workspace_move(Meta.MotionDirection.UP);
-                break;
-        }
-
-        if (this.auto_tiler) this.restack();
-    }
-
-    /** Triggered when a grab operation has been started */
-    on_grab_start(meta: null | Meta.Window, op: any) {
-        if (!meta) return;
-        const win = this.get_window(meta);
-        if (win) {
-            win.grab = true;
-
-            if (win.is_tilable(this)) {
-                const entity = win.entity;
-                const rect = win.rect();
-
-                this.unset_grab_op();
-
-                this.grab_op = new GrabOp.GrabOp(entity, rect);
-
-                this.size_signals_block(win);
-
-                this.cancel_size_request(win); // a queued reflow firing mid-drag would fight the pointer
-
-                /** Display an overlay indicating where the window will be placed if dropped */
-
-                if (overview.visible || !win || is_keyboard_op(op) || is_resize_op(op)) return;
-
-                const workspace = this.active_workspace();
-
-                this._timeouts['drag_signal'] = GLib.timeout_add(GLib.PRIORITY_LOW, 200, () => {
-                    this.hide_drag_hint();
-
-                    if (!win || !this.auto_tiler || !this.grab_op || this.grab_op.entity !== entity) {
-                        this._timeouts['drag_signal'] = null;
-                        return false;
-                    }
-
-                    const [cursor, monitor] = this.cursor_status();
-
-                    let attach_to = null;
-                    for (const found of this.windows_at_pointer(cursor, monitor, workspace)) {
-                        if (found != win && this.auto_tiler.attached.contains(found.entity)) {
-                            attach_to = found;
-                            break;
-                        }
-                    }
-
-                    const fork = this.auto_tiler.get_parent_fork(entity);
-                    if (!fork) return true;
-
-                    const windowless = this.auto_tiler.largest_on_workspace(this, monitor, workspace) === null;
-
-                    if (attach_to === null) {
-                        if (fork.left.inner.kind === 2 && fork.right?.inner.kind === 2) {
-                            const attaching = fork.left.is_window(entity)
-                                ? fork.right.inner.entity
-                                : fork.left.inner.entity;
-
-                            attach_to = this.windows.get(attaching);
-                        }
-                    }
-
-                    let area, monitor_attachment;
-                    let is_sibling = false;
-
-                    if (windowless) {
-                        [area, monitor_attachment] = [this.monitor_work_area(monitor), true];
-                        area.x += this.gap_outer;
-                        area.y += this.gap_top;
-                        area.width -= this.gap_outer * 2;
-                        area.height -= this.gap_outer + this.gap_top;
-                    } else if (attach_to) {
-                        is_sibling = Boolean(this.auto_tiler.windows_are_siblings(entity, attach_to.entity));
-
-                        [area, monitor_attachment] =
-                            (win.stack === null && attach_to.stack === null && is_sibling) ||
-                                (win.stack === null && is_sibling)
-                                ? [fork.area, false]
-                                : [attach_to.meta.get_frame_rect(), false];
-                    } else {
-                        return true;
-                    }
-
-                    if (monitor_attachment) {
-                        this.show_drag_hint(area, 'Move Here');
-                        return true;
-                    }
-
-                    const result = auto_tiler.cursor_placement(this, area, cursor);
-
-                    if (!result || result.replace) {
-                        // Center-drop: show full area as the window will stack instead of splitting.
-                        this.show_drag_hint(area, 'Stack');
-                        return true;
-                    }
-
-                    const { orientation, swap } = result;
-
-                    const is_snap = this.settings.snap_to_grid();
-                    const grid_w = this.column_size;
-                    const grid_h = this.row_size;
-
-                    let half_width = area.width / 2;
-                    let half_height = area.height / 2;
-
-                    if (is_snap) {
-                        half_width = Lib.round_increment(half_width, grid_w);
-                        half_height = Lib.round_increment(half_height, grid_h);
-                    }
-
-                    const new_area: [number, number, number, number] =
-                        orientation === Lib.Orientation.HORIZONTAL
-                            ? swap
-                                ? [area.x, area.y, half_width, area.height]
-                                : [area.x + area.width - half_width, area.y, half_width, area.height]
-                            : swap
-                                ? [area.x, area.y, area.width, half_height]
-                                : [area.x, area.y + area.height - half_height, area.width, half_height];
-
-                    const already_stacked = attach_to ? this.auto_tiler.find_stack(attach_to.entity) !== null : false;
-                    const hint = already_stacked ? 'Add to Stack' : is_sibling ? 'Swap' : 'Split';
-
-                    this.show_drag_hint(
-                        { x: new_area[0], y: new_area[1], width: new_area[2], height: new_area[3] },
-                        hint,
-                    );
-
-                    return true;
-                });
-            }
-        }
-    }
-
     on_gtk_shell_changed() {
         load_theme();
     }
@@ -2260,7 +1340,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     } else if (
                         win.is_tilable(this) &&
                         !this.contains_tag(win.entity, Tags.Floating) &&
-                        this.is_workspace_tiled(win.workspace_id())
+                        this.workspaces.is_workspace_tiled(win.workspace_id())
                     ) {
                         // Window was detached during maximize — re-tile it
                         this.auto_tiler.auto_tile(this, win, false);
@@ -2276,7 +1356,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             if (win.meta.minimized) {
                 win.hide_border();
             } else {
-                this.show_border_on_focused();
+                this.borders.show_border_on_focused();
             }
         }
 
@@ -2356,7 +1436,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     on_overview_shown() {
         this.exit_modes();
-        this.unset_grab_op();
+        this.drag.unset_grab_op();
     }
 
     on_overview_hidden() {
@@ -2381,7 +1461,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     on_show_window_titles() {
         const show_title = this.settings.show_title();
 
-
         for (const window of this.windows.values()) {
             if (window.is_client_decorated()) continue;
 
@@ -2393,24 +1472,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    on_smart_gap() {
-        if (this.auto_tiler) {
-            const smart_gaps = this.settings.smart_gaps();
-            for (const [entity, [mon]] of this.auto_tiler.forest.toplevel.values()) {
-                const node = this.auto_tiler.forest.forks.get(entity);
-                if (node?.right === null) {
-                    this.auto_tiler.update_toplevel(this, node, mon, smart_gaps);
-                }
-            }
-        }
-    }
-
     on_window_create(window: Meta.Window, actor: Clutter.Actor) {
         const win = this.get_window(window);
         if (win) {
             const entity = win.entity;
-
-
 
             actor.connect('destroy', () => {
                 this.on_destroy(entity);
@@ -2442,159 +1507,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    private _on_workspaces_reordered() {
-        this.workspace_active.clear();
-        if (this.auto_tiler) {
-            this.auto_tile_off(false);
-            this.auto_tile_on(false);
-        }
-    }
-
-    on_workspace_added(workspace: any) {
-        this.ignore_display_update = true;
-    }
-
-    /** Handle workspace change events */
-    on_workspace_changed(win: Window.ShellWindow) {
-        if (this.auto_tiler && !this.contains_tag(win.entity, Tags.Floating)) {
-            const id = this.workspace_id(win);
-            const prev_id = this.monitors.get(win.entity);
-            if (!prev_id || id[0] != prev_id[0] || id[1] != prev_id[1]) {
-                win.ignore_detach = true;
-                this.monitors.insert(win.entity, id);
-                if (win.is_tilable(this)) {
-                    this.auto_tiler.detach_window(this, win.entity);
-                    this.auto_tiler.attach_to_workspace(this, win, id);
-                }
-            }
-
-            if (win.meta.minimized) {
-                this.size_signals_block(win);
-                win.meta.unminimize();
-                this.size_signals_unblock(win);
-            }
-        }
-    }
-
-    on_workspace_modify(
-        condition: (current: number) => boolean,
-        modify: (current: number) => number,
-        change_workspace: boolean = false,
-    ) {
-        function window_move(ext: Ext, entity: Entity, ws: WorkspaceID) {
-            const window = ext.windows.get(entity);
-            if (!window) return;
-
-            window.known_workspace = ws;
-
-            const monitor = ext.monitors.get(entity);
-            if (monitor) monitor[1] = ws;
-
-            if (change_workspace) {
-                if (!window.actor_exists() || window.meta.is_on_all_workspaces()) return;
-
-                ext.size_signals_block(window);
-                window.meta.change_workspace_by_index(ws, false);
-                ext.size_signals_unblock(window);
-            }
-        }
-
-        if (this.auto_tiler) {
-            for (const [entity, monitor] of this.auto_tiler.forest.toplevel.values()) {
-                // Trees on these monitors always live on workspace 0.
-                if (this.should_ignore_workspace(monitor[0])) continue;
-
-                if (condition(monitor[1])) {
-                    const value = modify(monitor[1]);
-                    monitor[1] = value;
-                    let fork = this.auto_tiler.forest.forks.get(entity);
-                    if (fork) {
-                        fork.workspace = value;
-                        for (const child of this.auto_tiler.forest.iter(entity)) {
-                            if (child.inner.kind === 1) {
-                                fork = this.auto_tiler.forest.forks.get(child.inner.entity);
-                                if (fork) fork.workspace = value;
-                            } else if (child.inner.kind === 2) {
-                                window_move(this, child.inner.entity, value);
-                            } else if (child.inner.kind === 3) {
-                                const stack = this.auto_tiler.forest.stacks.get(child.inner.idx);
-                                if (stack) {
-                                    stack.workspace = value;
-
-                                    for (const entity of child.inner.entities) {
-                                        window_move(this, entity, value);
-                                    }
-
-                                    stack.restack();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Fix phantom apps in dash
-            for (const window of this.windows.values()) {
-                if (!window.actor_exists()) this.auto_tiler.detach_window(this, window.entity);
-            }
-        } else {
-            const to_delete = [];
-
-            for (const [entity, window] of this.windows.iter()) {
-                if (!window.actor_exists()) {
-                    to_delete.push(entity);
-                    continue;
-                }
-
-                const ws = window.workspace_id();
-                if (condition(ws)) {
-                    window_move(this, entity, modify(ws));
-                }
-            }
-
-            for (const e of to_delete) this.delete_entity(e);
-        }
-
-        // Update disabled workspaces
-        const next_disabled = new Set<number>();
-        for (const ws of this.disabled_workspaces) {
-            if (condition(ws)) {
-                next_disabled.add(modify(ws));
-            } else {
-                next_disabled.add(ws);
-            }
-        }
-        this.disabled_workspaces = next_disabled;
-    }
-
-    on_workspace_removed(number: number) {
-        this.disabled_workspaces.delete(number);
-
-        // Disconnect all signals for the removed workspace
-        const to_delete = [];
-        const current_workspaces = [];
-        const n = (global as any).workspace_manager.get_n_workspaces();
-        for (let i = 0; i < n; i++) {
-            const w = (global as any).workspace_manager.get_workspace_by_index(i);
-            if (w) current_workspaces.push(w);
-        }
-
-        for (const [ws] of this.workspace_signals) {
-            if (!current_workspaces.includes(ws)) {
-                // Delete map reference to avoid leaks since workspace is removed.
-                to_delete.push(ws);
-            }
-        }
-        for (const ws of to_delete) {
-            this.workspace_signals.delete(ws);
-        }
-
-        this.on_workspace_modify(
-            (current) => current > number,
-            (prev) => prev - 1,
-        );
-    }
-
     restack() {
         // NOTE: Workaround for GNOME Shell showing our hidden windows on a workspace switch
         if (this._timeouts['restack_source'] != null) {
@@ -2620,41 +1532,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         this._timeouts['restack_source'] = id;
     }
 
-    set_gap_inner(gap: number) {
-        this.gap_inner_prev = this.gap_inner;
-        this.gap_inner = gap * 4 * this.dpi;
-        this.gap_inner_half = this.gap_inner / 2;
-    }
-
-    set_gap_outer(gap: number) {
-        this.gap_outer_prev = this.gap_outer;
-        this.gap_outer = gap * 4 * this.dpi;
-        // Keep gap_top in sync whenever gap_outer changes
-        this.compute_gap_top();
-    }
-
     set_overlay(rect: Rectangle) {
         this.overlay.x = rect.x;
         this.overlay.y = rect.y;
         this.overlay.width = rect.width;
         this.overlay.height = rect.height;
-    }
-
-    /** Shows a tile-preview overlay with a text hint for window drop feedback. */
-    show_drag_hint(rect: { x: number; y: number; width: number; height: number }, text: string) {
-        this.overlay.x = rect.x;
-        this.overlay.y = rect.y;
-        this.overlay.width = rect.width;
-        this.overlay.height = rect.height;
-        this.overlay.visible = true;
-
-        this.overlay_label.set_text(text);
-    }
-
-    /** Hides the drag-preview overlay and clears its text hint. */
-    hide_drag_hint() {
-        this.overlay.visible = false;
-        this.overlay_label.set_text("");
     }
 
     /** Begin listening for signals from windows, and add any pre-existing windows. */
@@ -2672,7 +1554,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         const workspace_manager = wom;
 
         this.connect(display as any, 'workareas-changed', () => {
-            this.update_display_configuration(true);
+            this.display_config.update_display_configuration(true);
         });
 
         this.size_changed_signal = this.connect(wim, 'size-change', (_, actor, event, _before, _after) => {
@@ -2693,7 +1575,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 case 'active-hint':
                     if (indicator) indicator.toggle_active.setToggleState(this.settings.active_hint());
 
-                    this.show_border_on_focused();
+                    this.borders.show_border_on_focused();
                     break;
                 case 'active-hint-overlay-enabled':
                 case 'active-hint-overlay-opacity':
@@ -2702,26 +1584,26 @@ export class Ext extends Ecs.System<ExtEvent> {
                 case 'active-hint-border-radius':
                 case 'active-hint-border-width':
                 case 'active-hint-overlay-all-windows':
-                    this.show_border_on_focused();
+                    this.borders.show_border_on_focused();
                     break;
                 case 'gap-inner':
-                    this.on_gap_inner();
+                    this.gaps.on_gap_inner();
                     break;
                 case 'gap-outer':
-                    this.on_gap_outer();
+                    this.gaps.on_gap_outer();
                     break;
                 case 'show-title':
                     this.on_show_window_titles();
                     break;
                 case 'smart-gaps':
-                    this.on_smart_gap();
-                    this.show_border_on_focused();
+                    this.gaps.on_smart_gap();
+                    this.borders.show_border_on_focused();
                     break;
                 case 'show-skip-taskbar':
                     if (this.settings.show_skiptaskbar()) {
-                        _show_skip_taskbar_windows(this);
+                        SkipTaskbar.show_skip_taskbar_windows(this);
                     } else {
-                        _hide_skip_taskbar_windows();
+                        SkipTaskbar.hide_skip_taskbar_windows();
                     }
                     break;
 
@@ -2774,7 +1656,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     // Transient null-focus (mouse in gap) — window still owns focus, just refresh border.
                     if (window && window.meta.appears_focused) {
                         log.debug(`refocus_tiled_window: gap-hover guard — ${window.meta.get_wm_class()} still appears_focused, skipping activate()`);
-                        this.show_border_on_focused();
+                        this.borders.show_border_on_focused();
                         return;
                     }
 
@@ -2783,7 +1665,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                         window.activate(false);
                     } else {
                         log.debug(`refocus_tiled_window: hide_all_borders (no valid window)`);
-                        this.hide_all_borders();
+                        this.borders.hide_all_borders();
                     }
                 };
 
@@ -2832,8 +1714,8 @@ export class Ext extends Ecs.System<ExtEvent> {
                             return;
                         }
                         // Skip refocus if the bordered window still appears focused (transient null-focus, e.g. gap hover).
-                        if (this._bordered_entity !== null) {
-                            const _bw = this.windows.get(this._bordered_entity);
+                        if (this.borders._bordered_entity !== null) {
+                            const _bw = this.windows.get(this.borders._bordered_entity);
                             if (_bw?.meta.appears_focused) {
                                 log.debug(`focus-window null: bordered entity ${_bw.meta.get_wm_class()} still appears_focused — skipping refocus`);
                                 return;
@@ -2861,60 +1743,59 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         // Non-grabbing popups are not raised above the hint; re-stack after ordering.
         this.connect(display as any, 'restacked', () => {
-            this.reassert_focused_hint_stack();
+            this.borders.reassert_focused_hint_stack();
         });
 
         // GNOME 40 removed the first argument of the callback
         this.connect(display as any, 'grab-op-begin', (_display, win, op) => {
-            this.on_grab_start(win, op);
+            this.drag.on_grab_start(win, op);
         });
 
         this.connect(display as any, 'grab-op-end', (_display, win, op) => {
-            this.register_fn(() => this.on_grab_end(win, op));
+            this.register_fn(() => this.drag.on_grab_end(win, op));
         });
 
         this.connect(overview as any, 'window-drag-begin', (_, win) => {
-            this.on_grab_start(win, 1);
+            this.drag.on_grab_start(win, 1);
         });
 
         this.connect(overview as any, 'window-drag-end', (_, win) => {
-            this.register_fn(() => this.on_grab_end(win));
+            this.register_fn(() => this.drag.on_grab_end(win));
         });
 
         this.connect(overview as any, 'window-drag-cancelled', () => {
-            this.unset_grab_op();
+            this.drag.unset_grab_op();
         });
 
         this.connect(wim, 'switch-workspace', () => {
-            this.hide_all_borders(true);
+            this.borders.hide_all_borders(true);
         });
 
         this.connect(workspace_manager, 'active-workspace-changed', () => {
-            this.on_active_workspace_changed();
+            this.workspaces.on_active_workspace_changed();
         });
 
         this.connect(workspace_manager, 'workspace-removed', (_, number) => {
-            this.on_workspace_removed(number);
+            this.workspaces.on_workspace_removed(number);
         });
 
         this.connect(workspace_manager, 'workspace-added', (_, number) => {
-            this.on_workspace_added(number);
+            this.workspaces.on_workspace_added(number);
         });
 
         this.connect(workspace_manager, 'workspaces-reordered', () => {
-            this._on_workspaces_reordered();
+            this.workspaces._on_workspaces_reordered();
         });
 
         // Bind show desktop and remove the active hint
         this.connect(workspace_manager, 'showing-desktop-changed', () => {
-            this.hide_all_borders(true);
+            this.borders.hide_all_borders(true);
             this.prev_focused = [null, null];
         });
 
-        this.connect(St.ThemeContext.get_for_stage(((global as any).stage as any)) as any, 'notify::scale-factor', () => this.update_scale());
+        this.connect(St.ThemeContext.get_for_stage(((global as any).stage as any)) as any, 'notify::scale-factor', () => this.display_config.update_scale());
 
         // Modes
-
 
         // Post-init
 
@@ -2994,13 +1875,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         for (const window of this.windows.values()) {
             if (window.is_tilable(this)) this.tiler.snap(this, window);
         }
-    }
-
-    /** Switch to a workspace by its index */
-    switch_to_workspace(id: number) {
-        const ws = this.workspace_by_id(id);
-        // workspace_by_id returns null when the index is out of range
-        if (ws) ws.activate(Clutter.get_current_event_time());
     }
 
     tab_list(tablist: number, workspace: Meta.Workspace | null): Array<Window.ShellWindow> {
@@ -3122,7 +1996,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         // 9. Final UI cleanup
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
         if (this.button) {
             this.button.icon.gicon = this.button_gio_icon_auto_off;
         }
@@ -3183,7 +2057,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         } else {
             this.settings.set_edge_tiling(true);
             if (this.settings.active_hint()) {
-                this.show_border_on_focused();
+                this.borders.show_border_on_focused();
             }
         }
 
@@ -3233,7 +2107,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     auto_tile_off(save_setting: boolean = true) {
         this.settings.set_edge_tiling(true);
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
 
         if (this.auto_tiler) {
             this.unregister_storage(this.auto_tiler.attached);
@@ -3258,7 +2132,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             }
 
             if (this.settings.active_hint()) {
-                this.show_border_on_focused();
+                this.borders.show_border_on_focused();
             }
         }
     }
@@ -3283,8 +2157,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.settings.set_workspace_switcher_style(enabled);
         }
     }
-
-
 
     /** Enables / updates the workspace animation style (static wallpaper + window swing). */
     toggle_workspace_animation(style: AnimationStyle, save: boolean = true) {
@@ -3399,7 +2271,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this._ext_soft_disabled) return;
 
         this.settings.set_edge_tiling(false);
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
 
         if (indicator) {
             this._indicator_updating = true;
@@ -3454,7 +2326,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         // Group tileable windows by [monitor, workspace] key
         const groups = new Map<string, Window.ShellWindow[]>();
         for (const window of this.windows.values()) {
-            if (!window.is_tilable(this) || !this.is_workspace_tiled(window.workspace_id())) continue;
+            if (!window.is_tilable(this) || !this.workspaces.is_workspace_tiled(window.workspace_id())) continue;
             if (!window.meta.get_compositor_private() || window.meta.minimized) continue;
 
             // Skip maximized/fullscreen windows: their rect spans the whole work area and breaks BSP split-search.
@@ -3509,7 +2381,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             }
         }
 
-        this.show_border_on_focused();
+        this.borders.show_border_on_focused();
 
         this.register_fn(() => {
             this._batch_moving = false;
@@ -3537,263 +2409,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     should_ignore_workspace(monitor: number): boolean {
         return this.settings.workspaces_only_on_primary() && monitor !== display.get_primary_monitor();
-    }
-
-    unset_grab_op() {
-        if (this._timeouts['drag_signal'] != null) {
-            this.hide_drag_hint();
-            utils.source_remove(this._timeouts['drag_signal']);
-            this._timeouts['drag_signal'] = null;
-        }
-
-        if (this.grab_op !== null) {
-            const window = this.windows.get(this.grab_op.entity);
-            if (window) this.size_signals_unblock(window);
-            this.grab_op = null;
-        }
-
-        this.moved_by_mouse = false;
-    }
-
-    update_display_configuration_before() { }
-
-    update_display_configuration(workareas_only: boolean) {
-        if (!this.auto_tiler || sessionMode.isLocked) return;
-
-        if (this.ignore_display_update) {
-            this.ignore_display_update = false;
-            return;
-        }
-
-        // Ignore the update if there are no monitors to assign to
-        if (layoutManager.monitors.length === 0) return;
-
-        const primary_display = display.get_primary_monitor();
-
-        const primary_display_ready = (ext: Ext): boolean => {
-            const mm = (global as any).backend.get_monitor_manager();
-            const lm = mm ? mm.get_logical_monitors().find((m: any) => m.get_number() === primary_display) : null;
-            const area = lm ? { x: lm.x, y: lm.y, width: lm.width, height: lm.height } : null;
-            const work_area = ext.monitor_work_area(primary_display);
-
-            if (!area || !work_area) return false;
-
-            return !(area.width === work_area.width && area.height === work_area.height);
-        };
-
-        function displays_ready(): boolean {
-            const mm = (global as any).backend.get_monitor_manager();
-            const logicalMonitors = mm ? mm.get_logical_monitors() : [];
-            const count = logicalMonitors.length;
-
-            if (count === 0) return false;
-
-            for (const lm of logicalMonitors) {
-                if (!lm) return false;
-                if (lm.width < 1 || lm.height < 1) return false;
-            }
-
-            return true;
-        }
-
-        if (!displays_ready() || !primary_display_ready(this)) {
-            if (this._timeouts['displays_updating'] != null) return;
-            if (this._timeouts['workareas_update'] != null) utils.source_remove(this._timeouts['workareas_update']);
-
-            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-                this.register_fn(() => {
-                    this.update_display_configuration(workareas_only);
-                });
-
-                if (this._timeouts['workareas_update'] === id) {
-                    this._timeouts['workareas_update'] = null;
-                }
-
-                return false;
-            });
-            this._timeouts['workareas_update'] = id;
-
-            return;
-        }
-
-        // Update every tree on each display with the new dimensions
-        const update_tiling = () => {
-            if (!this.auto_tiler) return;
-
-            for (const f of this.auto_tiler.forest.forks.values()) {
-                if (!f.is_toplevel) continue;
-
-                const display = this.monitor_work_area(f.monitor);
-
-                if (display) {
-                    const area = new Rect.Rectangle([display.x, display.y, display.width, display.height]);
-
-                    f.smart_gapped = false;
-                    f.set_area(area.clone());
-                    this.auto_tiler.update_toplevel(this, f, f.monitor, this.settings.smart_gaps());
-                }
-            }
-        };
-
-        type Migration = [Fork, number, Rectangle, boolean];
-
-        const migrations: Array<Migration> = [];
-
-        const apply_migrations = (assigned_monitors: Set<number>) => {
-            if (!migrations) return;
-
-            new exec.OnceExecutor<Migration, Migration[]>(migrations).start(
-                500,
-                ([fork, new_monitor, workspace, find_workspace]) => {
-                    let new_workspace;
-
-                    if (find_workspace) {
-                        if (assigned_monitors.has(new_monitor)) {
-                            [new_workspace] = this.find_unused_workspace(new_monitor);
-                        } else {
-                            assigned_monitors.add(new_monitor);
-                            new_workspace = 0;
-                        }
-                    } else {
-                        new_workspace = fork.workspace;
-                    }
-
-                    fork.migrate(this, forest, workspace, new_monitor, new_workspace);
-                    fork.set_ratio(fork.length() / 2);
-
-                    return true;
-                },
-                () => update_tiling(),
-            );
-        };
-
-        function mark_for_reassignment(ext: Ext, fork: Ecs.Entity) {
-            for (const win of forest.iter(fork, node.NodeKind.WINDOW)) {
-                if (win.inner.kind === 2) {
-                    const entity = win.inner.entity;
-                    const window = ext.windows.get(entity);
-                    if (window) window.reassignment = true;
-                }
-            }
-        }
-
-        const [old_primary, old_displays] = this.displays;
-
-        const changes = new Map<number, number>();
-
-        // Records which display's windows were moved to what new display's ID
-        for (const [entity, w] of this.windows.iter()) {
-            if (!w.actor_exists()) continue;
-
-            this.monitors.with(entity, ([mon]) => {
-                const assignment = mon === old_primary ? primary_display : w.meta.get_monitor();
-                changes.set(mon, assignment);
-            });
-        }
-
-        // Fetch a new list of monitors
-        const updated = new Map();
-
-        for (const monitor of layoutManager.monitors) {
-            const mon = monitor as unknown as Monitor;
-
-            const m_rect = new Rectangle([(monitor as any).x, (monitor as any).y, (monitor as any).width, (monitor as any).height]);
-            const ws = this.monitor_work_area(mon.index);
-
-            updated.set(mon.index, { area: m_rect, ws });
-        }
-
-        const forest = this.auto_tiler.forest;
-
-        if (old_displays.size === updated.size) {
-            update_tiling();
-
-            this.displays = [primary_display, updated];
-
-            return;
-        }
-
-        this.displays = [primary_display, updated];
-
-        if (utils.map_eq(old_displays, updated)) {
-            return;
-        }
-
-        if (this._timeouts['displays_updating'] != null) utils.source_remove(this._timeouts['displays_updating']);
-
-        if (this._timeouts['workareas_update'] != null) {
-            utils.source_remove(this._timeouts['workareas_update']);
-            this._timeouts['workareas_update'] = null;
-        }
-
-        // Delay actions in case of temporary connection loss
-        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
-            (() => {
-                if (!this.auto_tiler) return;
-
-                const toplevels = [];
-                const assigned_monitors = new Set<number>();
-
-                for (const [old_mon, new_mon] of changes) {
-                    if (old_mon === new_mon) assigned_monitors.add(new_mon);
-                }
-
-                for (const f of forest.forks.values()) {
-                    if (f.is_toplevel) {
-                        toplevels.push(f);
-
-                        let migration: null | [Fork, number, Rectangle, boolean] = null;
-
-                        const displays = this.displays[1];
-
-                        for (const [old_monitor, new_monitor] of changes) {
-                            const display = displays.get(new_monitor);
-
-                            if (!display) continue;
-
-                            if (f.monitor === old_monitor) {
-                                f.monitor = new_monitor;
-                                f.workspace = 0;
-                                migration = [f, new_monitor, display.ws, true];
-                            }
-                        }
-
-                        if (!migration) {
-                            const display = displays.get(f.monitor);
-                            if (display) {
-                                migration = [f, f.monitor, display.ws, false];
-                            }
-                        }
-
-                        if (migration) {
-                            mark_for_reassignment(this, migration[0].entity);
-                            migrations.push(migration);
-                        }
-                    }
-                }
-
-                apply_migrations(assigned_monitors);
-
-                return;
-            })();
-
-            if (this._timeouts['displays_updating'] === id) {
-                this._timeouts['displays_updating'] = null;
-            }
-            return false;
-        });
-        this._timeouts['displays_updating'] = id;
-    }
-
-    update_scale() {
-        const new_dpi = St.ThemeContext.get_for_stage(((global as any).stage as any)).scale_factor;
-        this.dpi = new_dpi;
-
-        // Reload gap and grid values using the new DPI to avoid scaling errors.
-        this.load_settings();
-
-        // Retile all forks with updated gap/grid values.
-        this.update_inner_gap();
     }
 
     update_snapped() {
@@ -3867,7 +2482,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 });
             };
 
-            if (this.auto_tiler && !win.meta.minimized && win.is_tilable(this) && this.is_workspace_tiled(win.workspace_id())) {
+            if (this.auto_tiler && !win.meta.minimized && win.is_tilable(this) && this.workspaces.is_workspace_tiled(win.workspace_id())) {
                 // Hide the active hint until the first tile pass — prevents it flashing at the centered pre-tile rect.
                 win.suppress_border_until_initial_tile();
 
@@ -3928,11 +2543,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         let monitor = display.get_monitor_index_for_rect(rect);
         if (monitor < 0) monitor = this.active_monitor();
         return [cursor, monitor];
-    }
-
-    /** Fetch a workspace by its index */
-    workspace_by_id(id: number): Meta.Workspace | null {
-        return wom.get_workspace_by_index(id);
     }
 
     workspace_id(window: Window.ShellWindow | null = null): [number, number] {
@@ -4008,15 +2618,15 @@ export default class LatticeExtension extends Extension {
         };
 
         if (ext.settings.show_skiptaskbar()) {
-            _show_skip_taskbar_windows(ext);
+            SkipTaskbar.show_skip_taskbar_windows(ext);
         } else {
-            _hide_skip_taskbar_windows();
+            SkipTaskbar.hide_skip_taskbar_windows();
         }
 
         ext.injections_add();
         ext.signals_attach();
 
-        disable_window_attention_handler();
+        WindowAttention.disable_window_attention_handler();
 
         layoutManager.addChrome(ext.overlay as any);
 
@@ -4086,7 +2696,7 @@ export default class LatticeExtension extends Extension {
         delete globalThis.latticeExtension;
         layoutManager.removeChrome(ext!.overlay as any);
         ext!.destroy();
-        _hide_skip_taskbar_windows();
+        SkipTaskbar.hide_skip_taskbar_windows();
         ext = null;
 
         if (indicator) {
@@ -4104,26 +2714,9 @@ export default class LatticeExtension extends Extension {
             quick_settings_indicator = null;
         }
 
-        enable_window_attention_handler();
+        WindowAttention.enable_window_attention_handler();
         Window.cleanup_main_loop_sources();
         scheduler.destroy();
-    }
-}
-
-const handler = windowAttentionHandler;
-
-function enable_window_attention_handler() {
-    if (handler && !handler._windowDemandsAttentionId) {
-        handler._windowDemandsAttentionId = (global as any).display.connect('window-demands-attention', (display: any, window: any) => {
-            handler._onWindowDemandsAttention(display, window);
-        });
-    }
-}
-
-function disable_window_attention_handler() {
-    if (handler && handler._windowDemandsAttentionId) {
-        (global as any).display.disconnect(handler._windowDemandsAttentionId);
-        handler._windowDemandsAttentionId = null;
     }
 }
 
@@ -4139,7 +2732,6 @@ function _toggle_quick_settings_indicator(enable: boolean): void {
         quick_settings_indicator = null;
     }
 }
-
 
 function _toggle_workspace_number_indicator(enable: boolean): void {
     const currentPanel = (Main as any).panel;
@@ -4192,175 +2784,4 @@ function load_theme(): string | any {
         log.error('failed to load stylesheet: ' + e);
         return null;
     }
-}
-
-// Use null as sentinel (not undefined) so cleanup path triggers reliably.
-let default_isoverviewwindow_ws: any = null;
-let default_isoverviewwindow_ws_thumbnail: any = null;
-
-// Determine method name once (works for GNOME 46-48 and 49-50).
-const WS_OVERVIEW_KEY: string | null =
-    '_isOverviewWindow' in (Workspace.prototype as any) ? '_isOverviewWindow'
-        : 'isOverviewWindow' in (Workspace.prototype as any) ? 'isOverviewWindow'
-            : null;
-
-const WST_OVERVIEW_KEY: string | null =
-    '_isOverviewWindow' in (WorkspaceThumbnail.prototype as any) ? '_isOverviewWindow'
-        : 'isOverviewWindow' in (WorkspaceThumbnail.prototype as any) ? 'isOverviewWindow'
-            : null;
-let default_init_appswitcher: any;
-let default_getwindowlist_windowswitcher: any;
-let default_getcaption_windowpreview: any;
-let default_getcaption_workspace: any;
-
-/** Decorates skip_taskbar handling to include specific window types */
-function _show_skip_taskbar_windows(ext: Ext) {
-    // Handle the overview
-    if (WS_OVERVIEW_KEY && default_isoverviewwindow_ws === null) {
-        default_isoverviewwindow_ws =
-            (Workspace.prototype as any)[WS_OVERVIEW_KEY] ?? null;
-        (Workspace.prototype as any)[WS_OVERVIEW_KEY] = function (win: any) {
-            const meta_win = win;
-            // Guard: call original only if it actually existed
-            const base = default_isoverviewwindow_ws
-                ? default_isoverviewwindow_ws.call(this, win)
-                : false;
-            return is_valid_minimize_to_tray(meta_win, ext) || base;
-        };
-    } else if (!WS_OVERVIEW_KEY) {
-        log.warn('Workspace overview method not found. Skip-taskbar feature disabled.');
-        return;
-    }
-
-    // Handle _getCaption errors
-    if (!default_getcaption_windowpreview) {
-        default_getcaption_windowpreview = (WindowPreview.prototype as any)._getCaption;
-        log.debug(`override (workspace as any)._getCaption`);
-        // 3.38+ _getCaption
-        (WindowPreview.prototype as any)._getCaption = function () {
-            if ((this as any).metaWindow.title) return (this as any).metaWindow.title;
-
-            const tracker = Shell.WindowTracker.get_default();
-            const app = tracker.get_window_app((this as any).metaWindow);
-            return app ? app.get_name() : '';
-        };
-    } else {
-        log.warn('WindowPreview._getCaption not found. Caption override skipped.');
-    }
-
-    // Handle the workspace thumbnail
-    if (WST_OVERVIEW_KEY && default_isoverviewwindow_ws_thumbnail === null) {
-        default_isoverviewwindow_ws_thumbnail =
-            (WorkspaceThumbnail.prototype as any)[WST_OVERVIEW_KEY] ?? null;
-
-        if (default_isoverviewwindow_ws_thumbnail) {
-            (WorkspaceThumbnail.prototype as any)[WST_OVERVIEW_KEY] = function (win: any) {
-                const meta_win = win.get_meta_window();
-                const base = default_isoverviewwindow_ws_thumbnail
-                    ? default_isoverviewwindow_ws_thumbnail.call(this, win)
-                    : false;
-                return is_valid_minimize_to_tray(meta_win, ext) || base;
-            };
-        }
-    }
-
-
-
-    // Handle switch-windows
-    if (!default_getwindowlist_windowswitcher) {
-        default_getwindowlist_windowswitcher = WindowSwitcherPopup.prototype._getWindowList;
-        WindowSwitcherPopup.prototype._getWindowList = function () {
-            let workspace = null;
-
-            if ((this as any)._settings.get_boolean('current-workspace-only')) {
-                const workspaceManager = (global as any).workspace_manager;
-                workspace = workspaceManager.get_active_workspace();
-            }
-
-            const windows = (global as any).display.get_tab_list(Meta.TabList.NORMAL_ALL, workspace);
-            const seen = new Set();
-            return windows
-                .map((w: any) => {
-                    const meta_win = w.is_attached_dialog() ? w.get_transient_for() : w;
-                    if (meta_win) {
-                        if (!meta_win.skip_taskbar || is_valid_minimize_to_tray(meta_win, ext)) {
-                            return meta_win;
-                        }
-                    }
-                    return null;
-                })
-                .filter((w: any) => {
-                    if (w == null || seen.has(w)) return false;
-                    seen.add(w);
-                    return true;
-                }) as Meta.Window[];
-        };
-    }
-}
-
-/** Cleans up and restores the decorators for skip_taskbar when lattice is disabled. Called on extension disable. */
-function _hide_skip_taskbar_windows() {
-    if (WS_OVERVIEW_KEY && default_isoverviewwindow_ws !== null) {
-        if (default_isoverviewwindow_ws) {
-            (Workspace.prototype as any)[WS_OVERVIEW_KEY] = default_isoverviewwindow_ws;
-        } else {
-            // Original didn't exist — remove our patch entirely
-            delete (Workspace.prototype as any)[WS_OVERVIEW_KEY];
-        }
-        default_isoverviewwindow_ws = null;
-    }
-
-    if (default_getcaption_windowpreview) {
-        (WindowPreview.prototype as any)._getCaption = default_getcaption_windowpreview;
-        default_getcaption_windowpreview = null;
-    }
-
-    if (WST_OVERVIEW_KEY && default_isoverviewwindow_ws_thumbnail !== null) {
-        if (default_isoverviewwindow_ws_thumbnail) {
-            (WorkspaceThumbnail.prototype as any)[WST_OVERVIEW_KEY] =
-                default_isoverviewwindow_ws_thumbnail;
-        } else {
-            // Only delete if it's not null/undefined to avoid setting 'null' as a property
-            if (WST_OVERVIEW_KEY) {
-                delete (WorkspaceThumbnail.prototype as any)[WST_OVERVIEW_KEY];
-            }
-        }
-        default_isoverviewwindow_ws_thumbnail = null;
-    }
-
-    if (default_init_appswitcher) {
-        // AppSwitcher.prototype._init = default_init_appswitcher;
-        default_init_appswitcher = null;
-    }
-
-    if (default_getwindowlist_windowswitcher) {
-        WindowSwitcherPopup.prototype._getWindowList = default_getwindowlist_windowswitcher;
-        default_getwindowlist_windowswitcher = null;
-    }
-}
-
-/** Checks if a window is a valid minimize-to-tray target */
-function is_valid_minimize_to_tray(meta_win: Meta.Window, ext: Ext) {
-    const cfg = ext.conf;
-    let valid_min_to_tray = false;
-    switch (meta_win.window_type) {
-        case Meta.WindowType.NORMAL:
-        case Meta.WindowType.UTILITY: // Gimp (Non-Single Window Mode)
-            // Don't track OR (override redirect)-windows since those are never allowed to be window managed:
-            valid_min_to_tray = !meta_win.is_override_redirect();
-            break;
-    }
-
-    const gnome_shell_wm_class = meta_win.get_wm_class() === 'Gjs' || meta_win.get_wm_class() === 'Gnome-shell';
-    const show_skiptb = !cfg.skiptaskbar_shall_hide(meta_win);
-
-    valid_min_to_tray =
-        valid_min_to_tray &&
-        !meta_win.is_attached_dialog() &&
-        show_skiptb &&
-        meta_win.skip_taskbar &&
-        meta_win.get_wm_class() !== null &&
-        !gnome_shell_wm_class;
-
-    return valid_min_to_tray;
 }

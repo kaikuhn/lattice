@@ -470,7 +470,7 @@ export class ShellWindow {
             if (on_complete) ext.register_fn(on_complete);
             if (meta.appears_focused) {
                 this.update_border_layout();
-                ext.show_border_on_focused();
+                ext.borders.show_border_on_focused();
             }
         }
     }
@@ -887,7 +887,7 @@ export class ShellWindow {
         }
         this.schedule_border_layout_update();
         if (!this.meta.appears_focused) return; // skip border pipeline if not focused
-        this.ext.show_border_on_focused();
+        this.ext.borders.show_border_on_focused();
     }
 
     /** Debounced entry point for border geometry updates triggered by raw Meta size/position signals. */
@@ -908,8 +908,8 @@ export class ShellWindow {
         if (clutter_focus_is_shell_panel()) return; // skip if Clutter focus is on panel/dock
         if (!this.meta.appears_focused) return;     // skip spurious raises after focus loss
         this.restack(RESTACK_STATE.RAISED);
-        if (this.ext._bordered_entity === this.entity && this.border?.visible) return; // already owns the border and it's showing
-        this.ext.show_border_on_focused();
+        if (this.ext.borders._bordered_entity === this.entity && this.border?.visible) return; // already owns the border and it's showing
+        this.ext.borders.show_border_on_focused();
     }
 
     private workspace_changed() {

@@ -160,7 +160,7 @@ export class Indicator {
         if (ext && this.toggle_workspace_tiled) {
             const workspace = ext.active_workspace();
             const monitor = ext.active_monitor();
-            const tiled = ext.is_workspace_tiled(workspace);
+            const tiled = ext.workspaces.is_workspace_tiled(workspace);
             ext._indicator_updating = true;
             this.toggle_workspace_tiled.setToggleState(tiled);
             ext._indicator_updating = false;
@@ -228,7 +228,7 @@ function floating_window_exceptions(ext: Ext, menu: any): any {
     item.insert_child_at_index(icon, 0);
 
     item.connect('activate', () => {
-        ext.exception_dialog();
+        ext.exceptions.exception_dialog();
 
         menu.close();
     });
@@ -375,12 +375,12 @@ function tiled(ext: Ext): any {
 function workspace_tiled(ext: Ext): any {
     return toggle(
         _('Tile This Workspace'),
-        ext.is_workspace_tiled(ext.active_workspace()),
+        ext.workspaces.is_workspace_tiled(ext.active_workspace()),
         { on: 'view-grid-symbolic', off: 'view-list-symbolic' },
         (shouldTile) => {
             if (ext._indicator_updating)
                 return;
-            ext.workspace_tiling_set(ext.active_workspace(), shouldTile);
+            ext.workspaces.workspace_tiling_set(ext.active_workspace(), shouldTile);
         }
     );
 }

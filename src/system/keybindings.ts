@@ -246,23 +246,23 @@ export class Keybindings {
 
             'tile-move-right-global': () => ext.tiler.move_right(ext, ext.focus_window()?.entity),
 
-            'pop-monitor-left': () => ext.move_monitor(Meta.DisplayDirection.LEFT),
+            'pop-monitor-left': () => ext.workspaces.move_monitor(Meta.DisplayDirection.LEFT),
 
-            'pop-monitor-right': () => ext.move_monitor(Meta.DisplayDirection.RIGHT),
+            'pop-monitor-right': () => ext.workspaces.move_monitor(Meta.DisplayDirection.RIGHT),
 
-            'pop-monitor-up': () => ext.move_monitor(Meta.DisplayDirection.UP),
+            'pop-monitor-up': () => ext.workspaces.move_monitor(Meta.DisplayDirection.UP),
 
-            'pop-monitor-down': () => ext.move_monitor(Meta.DisplayDirection.DOWN),
+            'pop-monitor-down': () => ext.workspaces.move_monitor(Meta.DisplayDirection.DOWN),
 
-            'pop-workspace-up': () => ext.move_workspace(Meta.DisplayDirection.UP),
+            'pop-workspace-up': () => ext.workspaces.move_workspace(Meta.DisplayDirection.UP),
 
-            'pop-workspace-down': () => ext.move_workspace(Meta.DisplayDirection.DOWN),
+            'pop-workspace-down': () => ext.workspaces.move_workspace(Meta.DisplayDirection.DOWN),
         };
 
         const workspace_numbers: Record<string, () => void> = {};
         for (let n = 1; n <= 9; n++) {
-            workspace_numbers[`workspace-switch-${n}`] = () => ext.switch_to_workspace_index(n - 1);
-            workspace_numbers[`workspace-move-to-${n}`] = () => ext.move_to_workspace_index(n - 1);
+            workspace_numbers[`workspace-switch-${n}`] = () => ext.workspaces.switch_to_workspace_index(n - 1);
+            workspace_numbers[`workspace-move-to-${n}`] = () => ext.workspaces.move_to_workspace_index(n - 1);
         }
         this.workspace_numbers = workspace_numbers;
     }
