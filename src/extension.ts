@@ -17,7 +17,6 @@ import * as auto_tiler from './engine/auto_tiler.js';
 import * as reconstruct from './engine/reconstruct.js';
 import * as node from './engine/node.js';
 import * as utils from './utils/utils.js';
-import * as add_exception from './ui/dialog_add_exception.js';
 import * as Executor from './system/executor.js';
 import * as movement from './window/movement.js';
 import * as stack from './engine/stack.js';
@@ -32,6 +31,7 @@ import { Gaps } from './system/gaps.js';
 import { Drag } from './window/drag.js';
 import { DisplayConfig } from './system/display_config.js';
 import { Borders } from './window/borders.js';
+import { Exceptions } from './system/exceptions.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Entity } from './core/ecs.js';
 import type { ExtEvent } from './core/events.js';
@@ -150,7 +150,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     drag_signal: null | SignalID = null;
 
-    exception_selecting: boolean = false; // If set, the user is currently selecting a window to add to floating exceptions
     gap_inner: number = 0; // The number of pixels between windows
 
     gap_inner_half: number = 0; // Exactly half of the value of the inner gap
@@ -250,6 +249,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     display_config: DisplayConfig = new DisplayConfig(this);
 
     borders: Borders = new Borders(this);
+
+    exceptions: Exceptions = new Exceptions(this);
 
     constructor() {
         const executor = new Executor.GLibExecutor<ExtEvent>();
@@ -897,92 +898,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    exception_add(win: Window.ShellWindow) {
-        this.exception_selecting = false;
-        let d = new add_exception.AddExceptionDialog(
-            // Cancel
-            () => this.exception_dialog(),
-            // this_app
-            () => {
-                let wmclass = win.meta.get_wm_class();
-                if (wmclass !== null && wmclass.length === 0) {
-                    wmclass = win.name(this);
-                }
-
-                if (wmclass) this.conf.add_app_exception(wmclass);
-                this.exception_dialog();
-            },
-            // current-window
-            () => {
-                let wmclass = win.meta.get_wm_class();
-                if (wmclass) this.conf.add_window_exception(wmclass, win.title());
-                this.exception_dialog();
-            },
-            // Reload the tiling config on dialog close
-            () => {
-                this.conf.reload().then(() => {
-                    this.tiling_config_reapply();
-                }).catch((e: any) => log.error(e));
-            },
-        );
-        d.open();
-    }
-
-    exception_dialog() {
-        let path = get_current_path() + '/floating_exceptions/main.js';
-
-        const event_handler = (event: string): boolean => {
-            switch (event) {
-                case 'MODIFIED':
-                    this.register_fn(() => {
-                        this.conf.reload().then(() => {
-                            this.tiling_config_reapply();
-                        }).catch((e: any) => log.error(e));
-                    });
-                    break;
-                case 'SELECT':
-                    this.register_fn(() => this.exception_select());
-                    return false;
-            }
-
-            return true;
-        };
-
-        const ipc = utils.async_process_ipc(['gjs', '--module', path]);
-
-        if (ipc) {
-            const generator = (stdout: any, res: any) => {
-                try {
-                    const [bytes] = stdout.read_line_finish(res);
-                    if (bytes) {
-                        if (event_handler((new TextDecoder().decode(bytes) as string).trim())) {
-                            ipc.stdout.read_line_async(0, ipc.cancellable, generator);
-                        }
-                    }
-                } catch (why) {
-                    log.error(`failed to read response from floating exceptions dialog: ${why}`);
-                }
-            };
-
-            ipc.stdout.read_line_async(0, ipc.cancellable, generator);
-        }
-    }
-
-    exception_select() {
-        if (this._timeouts['exception_select_timeout'] != null) {
-            utils.source_remove(this._timeouts['exception_select_timeout']);
-        }
-        const id = GLib.timeout_add(GLib.PRIORITY_LOW, 500, () => {
-            this.exception_selecting = true;
-            (Main as any).overview.show();
-            if (this._timeouts['exception_select_timeout'] === id) {
-                this._timeouts['exception_select_timeout'] = null;
-            }
-            return false;
-        });
-        this._timeouts['exception_select_timeout'] = id;
-    }
-
     exit_modes() {
         this.tiler.exit(this);
         this.drag.hide_drag_hint();
@@ -1223,8 +1138,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.size_signals_unblock(win);
 
-        if (this.exception_selecting) {
-            this.exception_add(win);
+        if (this.exceptions.exception_selecting) {
+            this.exceptions.exception_add(win);
         }
 
         // Track history of focused windows, but do not permit duplicates.

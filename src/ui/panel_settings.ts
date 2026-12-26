@@ -228,7 +228,7 @@ function floating_window_exceptions(ext: Ext, menu: any): any {
     item.insert_child_at_index(icon, 0);
 
     item.connect('activate', () => {
-        ext.exception_dialog();
+        ext.exceptions.exception_dialog();
 
         menu.close();
     });
