@@ -30,7 +30,7 @@ export class Workspaces {
 
         this.ext.register_fn(() => {
             this.ext.exit_modes();
-            this.ext.hide_all_borders(true);
+            this.ext.borders.hide_all_borders(true);
             this.ext.restack();
 
             // Always update the workspace tiling toggle when switching workspaces

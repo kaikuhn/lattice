@@ -31,6 +31,7 @@ import { Workspaces } from './system/workspaces.js';
 import { Gaps } from './system/gaps.js';
 import { Drag } from './window/drag.js';
 import { DisplayConfig } from './system/display_config.js';
+import { Borders } from './window/borders.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Entity } from './core/ecs.js';
 import type { ExtEvent } from './core/events.js';
@@ -46,7 +47,6 @@ import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { OverviewLayoutManager } from './ui/overview_layout.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
-
 
 const display = (global as any).display;
 const wim = (global as any).window_manager;
@@ -232,8 +232,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     window_buttons_manager: WindowButtonsManager | null = null; // Manages window management buttons (min/max/close)
 
     _indicator_updating: boolean = false;
-    _bordered_entity: Entity | null = null;
-    private _border_cleanup_pending: boolean = false;
+
     private _original_focus_change_on_pointer_rest: boolean | null = null;
     private _destroyed: boolean = false;
     private _startup_complete_id: number = 0;
@@ -249,6 +248,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     drag: Drag = new Drag(this);
 
     display_config: DisplayConfig = new DisplayConfig(this);
+
+    borders: Borders = new Borders(this);
 
     constructor() {
         const executor = new Executor.GLibExecutor<ExtEvent>();
@@ -552,7 +553,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.injections_remove();
         this.signals_remove();
         this.exit_modes();
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
         this.keybindings.disable(this.keybindings.global).disable(this.keybindings.window_focus).disable(this.keybindings.workspace_numbers);
 
         for (const [obj, id] of this._settings_signal_ids) {
@@ -1239,7 +1240,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.unmaximize_workspace(win);
 
-        this.show_border_on_focused();
+        this.borders.show_border_on_focused();
 
         if (this.auto_tiler && win.is_tilable(this) && this.prev_focused[0] !== null) {
             const prev = this.windows.get(this.prev_focused[0]);
@@ -1307,67 +1308,6 @@ export class Ext extends Ecs.System<ExtEvent> {
                 window.prev_rect = null;
             }
         });
-    }
-
-    show_border_on_focused() {
-        if (!this.settings.active_hint()) {
-            this.hide_all_borders();
-            return;
-        }
-
-        const overlay_all = this.settings.active_hint_overlay_all_windows();
-        if (overlay_all) {
-            for (const window of this.windows.values()) {
-                if (window.same_workspace()) {
-                    window.show_border();
-                } else {
-                    window.hide_border();
-                }
-            }
-            this._bordered_entity = this.focus_window()?.entity ?? null;
-        } else {
-            const focus = this.focus_window();
-
-            if (!focus && Window.clutter_focus_is_shell_panel()) return;
-
-            // Refresh style for already bordered window to reflect live setting changes.
-            if (focus && this._bordered_entity === focus.entity) {
-                if (focus.border && focus.border.visible) {
-                    focus.update_border_style();
-                    return;
-                }
-            }
-            if (focus && Window.clutter_focus_is_shell_panel() && this._bordered_entity !== null) return;
-
-            this.hide_all_borders();
-            if (focus && focus.same_workspace()) {
-                focus.show_border();
-                this._bordered_entity = focus.entity;
-            }
-        }
-    }
-
-    private reassert_focused_hint_stack() {
-        if (!this.settings.active_hint()) return;
-        if (this._bordered_entity === null) return;
-
-        const win = this.windows.get(this._bordered_entity);
-        if (!win || !win.border || !win.border.visible) return;
-        if (win.meta.is_fullscreen() || win.meta.minimized) return;
-
-        const actor = win.meta.get_compositor_private() as any;
-        const parent = actor?.get_parent();
-        if (!actor || !parent) return;
-
-        win.stack_border_above_window(actor, parent, win.border);
-    }
-
-    hide_all_borders(instant: boolean = false) {
-        for (const window of this.windows.values()) {
-            window.hide_border();
-        }
-        this._bordered_entity = null;
-        Window.cleanup_main_loop_sources();
     }
 
     maximized_on_active_display(): boolean {
@@ -1501,7 +1441,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             if (win.meta.minimized) {
                 win.hide_border();
             } else {
-                this.show_border_on_focused();
+                this.borders.show_border_on_focused();
             }
         }
 
@@ -1720,7 +1660,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 case 'active-hint':
                     if (indicator) indicator.toggle_active.setToggleState(this.settings.active_hint());
 
-                    this.show_border_on_focused();
+                    this.borders.show_border_on_focused();
                     break;
                 case 'active-hint-overlay-enabled':
                 case 'active-hint-overlay-opacity':
@@ -1729,7 +1669,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 case 'active-hint-border-radius':
                 case 'active-hint-border-width':
                 case 'active-hint-overlay-all-windows':
-                    this.show_border_on_focused();
+                    this.borders.show_border_on_focused();
                     break;
                 case 'gap-inner':
                     this.gaps.on_gap_inner();
@@ -1742,7 +1682,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     break;
                 case 'smart-gaps':
                     this.gaps.on_smart_gap();
-                    this.show_border_on_focused();
+                    this.borders.show_border_on_focused();
                     break;
                 case 'show-skip-taskbar':
                     if (this.settings.show_skiptaskbar()) {
@@ -1801,7 +1741,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     // Transient null-focus (mouse in gap) — window still owns focus, just refresh border.
                     if (window && window.meta.appears_focused) {
                         log.debug(`refocus_tiled_window: gap-hover guard — ${window.meta.get_wm_class()} still appears_focused, skipping activate()`);
-                        this.show_border_on_focused();
+                        this.borders.show_border_on_focused();
                         return;
                     }
 
@@ -1810,7 +1750,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                         window.activate(false);
                     } else {
                         log.debug(`refocus_tiled_window: hide_all_borders (no valid window)`);
-                        this.hide_all_borders();
+                        this.borders.hide_all_borders();
                     }
                 };
 
@@ -1859,8 +1799,8 @@ export class Ext extends Ecs.System<ExtEvent> {
                             return;
                         }
                         // Skip refocus if the bordered window still appears focused (transient null-focus, e.g. gap hover).
-                        if (this._bordered_entity !== null) {
-                            const _bw = this.windows.get(this._bordered_entity);
+                        if (this.borders._bordered_entity !== null) {
+                            const _bw = this.windows.get(this.borders._bordered_entity);
                             if (_bw?.meta.appears_focused) {
                                 log.debug(`focus-window null: bordered entity ${_bw.meta.get_wm_class()} still appears_focused — skipping refocus`);
                                 return;
@@ -1888,7 +1828,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         // Non-grabbing popups are not raised above the hint; re-stack after ordering.
         this.connect(display as any, 'restacked', () => {
-            this.reassert_focused_hint_stack();
+            this.borders.reassert_focused_hint_stack();
         });
 
         // GNOME 40 removed the first argument of the callback
@@ -1913,7 +1853,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
 
         this.connect(wim, 'switch-workspace', () => {
-            this.hide_all_borders(true);
+            this.borders.hide_all_borders(true);
         });
 
         this.connect(workspace_manager, 'active-workspace-changed', () => {
@@ -1934,7 +1874,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         // Bind show desktop and remove the active hint
         this.connect(workspace_manager, 'showing-desktop-changed', () => {
-            this.hide_all_borders(true);
+            this.borders.hide_all_borders(true);
             this.prev_focused = [null, null];
         });
 
@@ -2141,7 +2081,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
 
         // 9. Final UI cleanup
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
         if (this.button) {
             this.button.icon.gicon = this.button_gio_icon_auto_off;
         }
@@ -2202,7 +2142,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         } else {
             this.settings.set_edge_tiling(true);
             if (this.settings.active_hint()) {
-                this.show_border_on_focused();
+                this.borders.show_border_on_focused();
             }
         }
 
@@ -2252,7 +2192,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     auto_tile_off(save_setting: boolean = true) {
         this.settings.set_edge_tiling(true);
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
 
         if (this.auto_tiler) {
             this.unregister_storage(this.auto_tiler.attached);
@@ -2277,7 +2217,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             }
 
             if (this.settings.active_hint()) {
-                this.show_border_on_focused();
+                this.borders.show_border_on_focused();
             }
         }
     }
@@ -2416,7 +2356,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this._ext_soft_disabled) return;
 
         this.settings.set_edge_tiling(false);
-        this.hide_all_borders();
+        this.borders.hide_all_borders();
 
         if (indicator) {
             this._indicator_updating = true;
@@ -2526,7 +2466,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             }
         }
 
-        this.show_border_on_focused();
+        this.borders.show_border_on_focused();
 
         this.register_fn(() => {
             this._batch_moving = false;
