@@ -29,6 +29,7 @@ import * as scheduler from './system/scheduler.js';
 import * as SkipTaskbar from './ui/skip_taskbar.js';
 import * as WindowAttention from './ui/window_attention.js';
 import { Workspaces } from './system/workspaces.js';
+import { Gaps } from './system/gaps.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Entity } from './core/ecs.js';
 import type { ExtEvent } from './core/events.js';
@@ -247,6 +248,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     workspaces: Workspaces = new Workspaces(this);
 
+    gaps: Gaps = new Gaps(this);
+
     constructor() {
         const executor = new Executor.GLibExecutor<ExtEvent>();
         super(executor);
@@ -346,7 +349,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         const id_panel_trans = this.settings.ext.connect('changed::panel-transparency', () => {
             this.toggle_panel_transparency(this.settings.panel_transparency());
             // Recompute top gap when transparency is toggled on/off
-            this.on_gap_top();
+            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_panel_trans]);
 
@@ -355,12 +358,12 @@ export class Ext extends Ecs.System<ExtEvent> {
                 this.settings.panel_transparency_opacity()
             );
             // Recompute top gap — opacity=0 enables the smart top gap
-            this.on_gap_top();
+            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_panel_opacity]);
 
         const id_panel_top_gap = this.settings.ext.connect('changed::panel-top-gap', () => {
-            this.on_gap_top();
+            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_panel_top_gap]);
 
@@ -1160,8 +1163,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     load_settings() {
-        this.set_gap_inner(this.settings.gap_inner());
-        this.set_gap_outer(this.settings.gap_outer());
+        this.gaps.set_gap_inner(this.settings.gap_inner());
+        this.gaps.set_gap_outer(this.settings.gap_outer());
         this.gap_inner_prev = this.gap_inner;
         this.gap_outer_prev = this.gap_outer;
 
@@ -1169,7 +1172,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.row_size = this.settings.row_size() * this.dpi;
 
         // Recompute the effective top gap after loading all gap settings
-        this.compute_gap_top();
+        this.gaps.compute_gap_top();
     }
 
     monitor_work_area(monitor: number): Rectangle {
@@ -1433,29 +1436,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         return false;
     }
 
-    on_gap_inner() {
-        const current = this.settings.gap_inner();
-        this.set_gap_inner(current);
-        const prev_gap = this.gap_inner_prev / 4 / this.dpi;
-
-        if (current != prev_gap) {
-            this.update_inner_gap();
-        }
-    }
-
-    update_inner_gap() {
-        if (this.auto_tiler) {
-            for (const [entity] of this.auto_tiler.forest.toplevel.values()) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
-                if (fork) {
-                    this.auto_tiler.tile(this, fork, fork.area);
-                }
-            }
-        } else {
-            this.update_snapped();
-        }
-    }
-
     /** Unmaximize any maximized windows on the same workspace. */
     unmaximize_workspace(win: Window.ShellWindow) {
         if (this.auto_tiler) {
@@ -1482,74 +1462,6 @@ export class Ext extends Ecs.System<ExtEvent> {
                     Lib.unmaximize(compare.meta);
                 }
             }
-        }
-    }
-
-    on_gap_outer() {
-        const current = this.settings.gap_outer();
-        this.set_gap_outer(current);
-
-        const prev_gap = this.gap_outer_prev / 4 / this.dpi;
-        const diff = current - prev_gap;
-
-        if (diff != 0) {
-            this.set_gap_outer(current);
-            this.compute_gap_top();
-            this.update_outer_gap(diff);
-        }
-    }
-
-    /** Recompute gap_top based on panel transparency state */
-    compute_gap_top() {
-        const is_fully_transparent = this.settings.panel_transparency()
-            && this.settings.panel_transparency_opacity() === 0;
-        if (is_fully_transparent) {
-            this.gap_top = this.settings.panel_top_gap() * 4 * this.dpi;
-        } else {
-            this.gap_top = this.gap_outer;
-        }
-    }
-
-    /** Called when panel-top-gap setting changes */
-    on_gap_top() {
-        const was = this.gap_top;
-        this.compute_gap_top();
-        const diff_top = (this.gap_top - was) / 4 / this.dpi;
-        if (diff_top !== 0) {
-            this.update_top_gap(diff_top);
-        }
-    }
-
-    /** Re-tile all toplevel forks to apply a changed top-side gap */
-    update_top_gap(_diff: number) {
-        if (this.auto_tiler) {
-            for (const [entity] of this.auto_tiler.forest.toplevel.values()) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
-                if (fork) {
-                    this.auto_tiler.update_toplevel(
-                        this, fork, fork.monitor, this.settings.smart_gaps()
-                    );
-                }
-            }
-        }
-    }
-
-    update_outer_gap(diff: number) {
-        if (this.auto_tiler) {
-            for (const [entity] of this.auto_tiler.forest.toplevel.values()) {
-                const fork = this.auto_tiler.forest.forks.get(entity);
-
-                if (fork) {
-                    fork.area.array[0] += diff * 4;
-                    fork.area.array[1] += diff * 4;
-                    fork.area.array[2] -= diff * 8;
-                    fork.area.array[3] -= diff * 8;
-
-                    this.auto_tiler.tile(this, fork, fork.area);
-                }
-            }
-        } else {
-            this.update_snapped();
         }
     }
 
@@ -2021,18 +1933,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    on_smart_gap() {
-        if (this.auto_tiler) {
-            const smart_gaps = this.settings.smart_gaps();
-            for (const [entity, [mon]] of this.auto_tiler.forest.toplevel.values()) {
-                const node = this.auto_tiler.forest.forks.get(entity);
-                if (node?.right === null) {
-                    this.auto_tiler.update_toplevel(this, node, mon, smart_gaps);
-                }
-            }
-        }
-    }
-
     on_window_create(window: Meta.Window, actor: Clutter.Actor) {
         const win = this.get_window(window);
         if (win) {
@@ -2091,19 +1991,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             return x < 3;
         });
         this._timeouts['restack_source'] = id;
-    }
-
-    set_gap_inner(gap: number) {
-        this.gap_inner_prev = this.gap_inner;
-        this.gap_inner = gap * 4 * this.dpi;
-        this.gap_inner_half = this.gap_inner / 2;
-    }
-
-    set_gap_outer(gap: number) {
-        this.gap_outer_prev = this.gap_outer;
-        this.gap_outer = gap * 4 * this.dpi;
-        // Keep gap_top in sync whenever gap_outer changes
-        this.compute_gap_top();
     }
 
     set_overlay(rect: Rectangle) {
@@ -2178,16 +2065,16 @@ export class Ext extends Ecs.System<ExtEvent> {
                     this.show_border_on_focused();
                     break;
                 case 'gap-inner':
-                    this.on_gap_inner();
+                    this.gaps.on_gap_inner();
                     break;
                 case 'gap-outer':
-                    this.on_gap_outer();
+                    this.gaps.on_gap_outer();
                     break;
                 case 'show-title':
                     this.on_show_window_titles();
                     break;
                 case 'smart-gaps':
-                    this.on_smart_gap();
+                    this.gaps.on_smart_gap();
                     this.show_border_on_focused();
                     break;
                 case 'show-skip-taskbar':
@@ -3256,7 +3143,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.load_settings();
 
         // Retile all forks with updated gap/grid values.
-        this.update_inner_gap();
+        this.gaps.update_inner_gap();
     }
 
     update_snapped() {
