@@ -1157,6 +1157,19 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     injections_add() {
+        // Shell inserts a workspace by moving every later window one by one; renumber
+        // the trees so those moves are not treated as individual window moves.
+        const insert_workspace = (Main.wm as any).insertWorkspace;
+        this.inject(Main.wm, 'insertWorkspace', (pos: number) => {
+            const n = wom.get_n_workspaces();
+            insert_workspace.call(Main.wm, pos);
+            if (wom.get_n_workspaces() > n) {
+                this.on_workspace_modify(
+                    (current) => current >= pos,
+                    (current) => current + 1,
+                );
+            }
+        });
     }
 
     injections_remove() {
@@ -2474,6 +2487,9 @@ export class Ext extends Ecs.System<ExtEvent> {
 
             window.known_workspace = ws;
 
+            const monitor = ext.monitors.get(entity);
+            if (monitor) monitor[1] = ws;
+
             if (change_workspace) {
                 if (!window.actor_exists() || window.meta.is_on_all_workspaces()) return;
 
@@ -2485,6 +2501,9 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         if (this.auto_tiler) {
             for (const [entity, monitor] of this.auto_tiler.forest.toplevel.values()) {
+                // Trees on these monitors always live on workspace 0.
+                if (this.should_ignore_workspace(monitor[0])) continue;
+
                 if (condition(monitor[1])) {
                     const value = modify(monitor[1]);
                     monitor[1] = value;
