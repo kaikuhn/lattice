@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<schemalist gettext-domain="o-tiling">
-    <enum id="org.gnome.shell.extensions.o-tiling.ThemeConsistencyStyle">
+<schemalist gettext-domain="lattice">
+    <enum id="org.gnome.shell.extensions.lattice.ThemeConsistencyStyle">
         <value nick="default" value="0"/>
         <value nick="rounded" value="1"/>
         <value nick="sharp" value="2"/>
     </enum>
 
-    <schema id="org.gnome.shell.extensions.o-tiling" path="/org/gnome/shell/extensions/o-tiling/">
+    <schema id="org.gnome.shell.extensions.lattice" path="/org/gnome/shell/extensions/lattice/">
         <!-- Appearance Options -->
         <key type="b" name="active-hint">
             <default>true</default>
@@ -94,12 +94,12 @@
 
         <key type="b" name="hide-panel-icon">
             <default>false</default>
-            <summary>Hide the O-Tiling icon and menu from the top panel</summary>
+            <summary>Hide the Lattice icon and menu from the top panel</summary>
         </key>
 
         <key type="b" name="quick-settings-toggle">
             <default>false</default>
-            <summary>Show O-Tiling controls as a toggle in the GNOME Quick Settings menu instead of a dedicated panel icon</summary>
+            <summary>Show Lattice controls as a toggle in the GNOME Quick Settings menu instead of a dedicated panel icon</summary>
         </key>
 
         <!-- Workspace Animation -->
@@ -143,7 +143,7 @@
 
 
 
-        <key name="theme-consistency-style" enum="org.gnome.shell.extensions.o-tiling.ThemeConsistencyStyle">
+        <key name="theme-consistency-style" enum="org.gnome.shell.extensions.lattice.ThemeConsistencyStyle">
             <default>'default'</default>
             <summary>The style of corners to apply for theme consistency (default = disabled)</summary>
         </key>

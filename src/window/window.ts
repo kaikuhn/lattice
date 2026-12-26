@@ -153,7 +153,7 @@ export class ShellWindow {
     smart_gapped: boolean = false;
 
     border: null | St.Bin = new St.Bin({
-        style_class: 'o-tiling-active-hint o-tiling-border-normal',
+        style_class: 'lattice-active-hint lattice-border-normal',
         reactive: false,
     });
 
@@ -780,10 +780,10 @@ export class ShellWindow {
 
         if (border) {
             if (!(this.is_maximized() || this.is_snap_edge())) {
-                border.remove_style_class_name('o-tiling-border-maximize');
+                border.remove_style_class_name('lattice-border-maximize');
             } else {
                 borderSize = 0;
-                border.add_style_class_name('o-tiling-border-maximize');
+                border.add_style_class_name('lattice-border-maximize');
             }
 
             const stack_number = this.stack;

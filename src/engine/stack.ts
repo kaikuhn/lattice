@@ -15,9 +15,9 @@ import St from 'gi://St';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 
-const ACTIVE_TAB = 'o-tiling-tab o-tiling-tab-active';
-const INACTIVE_TAB = 'o-tiling-tab o-tiling-tab-inactive';
-const URGENT_TAB = 'o-tiling-tab o-tiling-tab-urgent';
+const ACTIVE_TAB = 'lattice-tab lattice-tab-active';
+const INACTIVE_TAB = 'lattice-tab lattice-tab-inactive';
+const URGENT_TAB = 'lattice-tab lattice-tab-urgent';
 const INACTIVE_TAB_STYLE = '#9B8E8A';
 
 export const TAB_HEIGHT: number = 38;
@@ -36,7 +36,7 @@ interface StackWidgets {
 
 function stack_widgets_new(): StackWidgets {
     const tabs = new St.BoxLayout({
-        style_class: 'o-tiling-stack',
+        style_class: 'lattice-stack',
         x_expand: true,
         reactive: true,
     });
@@ -675,7 +675,7 @@ export class Stack {
 
             if (overflow_right || overflow_left) {
                 log.warn(
-                    `o-tiling: stack rect (x=${rect.x}, width=${rect.width}) exceeds monitor ${this.monitor} ` +
+                    `lattice: stack rect (x=${rect.x}, width=${rect.width}) exceeds monitor ${this.monitor} ` +
                         `work area (x=${monitor_area.x}, width=${monitor_area.width}) — clamping. ` +
                         `See GH#43.`,
                 );

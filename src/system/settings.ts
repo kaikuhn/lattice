@@ -46,14 +46,14 @@ function settings_new_schema(schema: string): Settings {
         : defaultSource;
 
     if (!schemaSource) {
-        throw new Error('Could not load GSettings schema source for o-tiling.');
+        throw new Error('Could not load GSettings schema source for lattice.');
     }
 
     const schemaObj = schemaSource.lookup(schema, true);
 
     if (!schemaObj) {
         throw new Error(
-            'Schema ' + schema + ' could not be found for extension o-tiling. Please check your installation.',
+            'Schema ' + schema + ' could not be found for extension lattice. Please check your installation.',
         );
     }
 
@@ -119,7 +119,7 @@ const PANEL_TOP_GAP = 'panel-top-gap';
 
 
 export class ExtensionSettings {
-    ext: Settings = settings_new_schema('org.gnome.shell.extensions.o-tiling');
+    ext: Settings = settings_new_schema('org.gnome.shell.extensions.lattice');
     int: Settings | null = settings_new_id('org.gnome.desktop.interface');
     mutter: Settings | null = settings_new_id('org.gnome.mutter');
     shell: Settings | null = settings_new_id('org.gnome.shell.extensions.user-theme');

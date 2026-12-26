@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for AI coding agents (Claude Code, Copilot, Cursor, Gemini, Codex, and similar) working on O-tiling, a GNOME Shell auto-tiling extension written in TypeScript. It is a fork of Pop Shell with many additions. Read [CONTRIBUTING.md](CONTRIBUTING.md) too. Everything there applies to you.
+Rules for AI coding agents (Claude Code, Copilot, Cursor, Gemini, Codex, and similar) working on Lattice, a GNOME Shell auto-tiling extension written in TypeScript. It is based on o-tiling, which is a fork of Pop Shell with many additions. Read [CONTRIBUTING.md](CONTRIBUTING.md) too. Everything there applies to you.
 
 **Core principle:** make the simplest correct change that fits the existing code. Do not code for problems nobody has shown.
 
@@ -40,7 +40,7 @@ pnpm run lint          # eslint src
 pnpm run type-check    # tsc --noEmit
 pnpm run build         # compile to dist/
 make install           # build zip and install locally
-pnpm run log           # follow gnome-shell logs for o-tiling
+pnpm run log           # follow gnome-shell logs for lattice
 ```
 
 `scripts/debug.sh` builds, installs, and launches a nested GNOME Shell for debugging. `make shexli` runs the shexli checker on the zip.
@@ -101,7 +101,7 @@ This is where AI tools go wrong most often.
 
 A new setting usually touches more than one place. Check each:
 
-1. `schemas/org.gnome.shell.extensions.o-tiling.gschema.xml`
+1. `schemas/org.gnome.shell.extensions.lattice.gschema.xml`
 2. `src/prefs.ts` (the UI)
 3. `ExtensionSettings` in `src/system/settings.ts`, and the code that reads the setting
 4. Reset All Settings behavior, if relevant

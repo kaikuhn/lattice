@@ -134,7 +134,7 @@ export function round_to(n: number, digits: number): number {
 }
 
 export function separator(): any {
-    return new St.BoxLayout({ style_class: 'o-tiling-separator', x_expand: true });
+    return new St.BoxLayout({ style_class: 'lattice-separator', x_expand: true });
 }
 
 // GNOME 49 dropped the flags argument; GNOME 48 still requires it.

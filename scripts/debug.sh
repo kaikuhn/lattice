@@ -6,7 +6,7 @@ echo "Building extension..."
 pnpm run build
 
 # Install to local extensions folder
-UUID="o-tiling@oliwebd.github.com"
+UUID="lattice@kaikuhn.github.com"
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID"
 echo "Installing to $EXT_DIR..."
 mkdir -p "$EXT_DIR"

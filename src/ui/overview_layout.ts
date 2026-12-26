@@ -55,7 +55,7 @@ export class OverviewLayoutManager {
                     const metaWin = preview.metaWindow;
                     if (!metaWin) continue;
 
-                    // Only override for windows managed by O-Tiling that are currently tiled
+                    // Only override for windows managed by Lattice that are currently tiled
                     const winEntity = self._ext.window_entity(metaWin);
                     if (!winEntity) continue;
 

@@ -7,7 +7,7 @@ import { ExtensionPreferences, gettext as _ } from 'resource:///org/gnome/Shell/
 import * as log from './utils/log.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
-export default class OTilingPreferences extends ExtensionPreferences {
+export default class LatticePreferences extends ExtensionPreferences {
     async fillPreferencesWindow(window: Adw.PreferencesWindow) {
         const settings = this.getSettings();
 
@@ -372,14 +372,14 @@ export default class OTilingPreferences extends ExtensionPreferences {
 
         const hidePanelIconRow = new Adw.SwitchRow({
             title: _('Hide Panel Icon'),
-            subtitle: _('Hide the O-Tiling icon and menu from the top panel'),
+            subtitle: _('Hide the Lattice icon and menu from the top panel'),
         });
         panelIndicatorGroup.add(hidePanelIconRow);
         settings.bind('hide-panel-icon', hidePanelIconRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
 
         const quickSettingsRow = new Adw.SwitchRow({
             title: _('Show in Quick Settings'),
-            subtitle: _('Add an O-Tiling toggle to the Quick Settings menu instead of a dedicated panel icon'),
+            subtitle: _('Add an Lattice toggle to the Quick Settings menu instead of a dedicated panel icon'),
         });
         panelIndicatorGroup.add(quickSettingsRow);
         settings.bind('quick-settings-toggle', quickSettingsRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);

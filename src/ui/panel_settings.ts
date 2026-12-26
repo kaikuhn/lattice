@@ -43,12 +43,12 @@ export class Indicator {
 
     constructor(ext: Ext) {
         this.ext = ext;
-        this.button = new Button(0.0, _('O-tiling Settings'));
+        this.button = new Button(0.0, _('Lattice Settings'));
 
         const path = get_current_path();
         ext.button = this.button;
-        ext.button_gio_icon_auto_on = Gio.icon_new_for_string(`${path}/icons/o-tiling-auto-on-symbolic.svg`);
-        ext.button_gio_icon_auto_off = Gio.icon_new_for_string(`${path}/icons/o-tiling-auto-off-symbolic.svg`);
+        ext.button_gio_icon_auto_on = Gio.icon_new_for_string(`${path}/icons/lattice-auto-on-symbolic.svg`);
+        ext.button_gio_icon_auto_off = Gio.icon_new_for_string(`${path}/icons/lattice-auto-off-symbolic.svg`);
 
         const button_icon_auto_on = new St.Icon({
             gicon: ext.button_gio_icon_auto_on,
@@ -83,7 +83,7 @@ export class Indicator {
         });
 
         const bm = this.button.menu;
-        bm.box.add_style_class_name('o-tiling-menu');
+        bm.box.add_style_class_name('lattice-menu');
 
         // ── Tiling ──────────────────────────────────────────────
         this.toggle_workspace_tiled = workspace_tiled(ext);
@@ -206,7 +206,7 @@ function settings_button(menu: any): any {
 
 
     item.connect('activate', () => {
-        const ext = (globalThis as any).oTilingExtension;
+        const ext = (globalThis as any).latticeExtension;
         if (ext) {
             ext.openPreferences();
         }
@@ -265,23 +265,23 @@ function number_entry(
     });
 
     const entry_box = new St.BoxLayout({
-        style_class: 'o-tiling-spin-box',
+        style_class: 'lattice-spin-box',
         y_align: Clutter.ActorAlign.CENTER,
     });
     (entry_box as any).set_orientation(Clutter.Orientation.HORIZONTAL);
 
     const btn_minus = new St.Button({
         child: new St.Icon({ icon_name: 'list-remove-symbolic', icon_size: 14 }),
-        style_class: 'o-tiling-spin-btn',
+        style_class: 'lattice-spin-btn',
     });
     const btn_plus = new St.Button({
         child: new St.Icon({ icon_name: 'list-add-symbolic', icon_size: 14 }),
-        style_class: 'o-tiling-spin-btn',
+        style_class: 'lattice-spin-btn',
     });
 
     const entry = new St.Label({
         text: String(value),
-        style_class: 'o-tiling-spin-value',
+        style_class: 'lattice-spin-value',
         y_align: Clutter.ActorAlign.CENTER,
     });
 
@@ -301,7 +301,7 @@ function number_entry(
     if (reset_value !== undefined) {
         const btn_reset = new St.Button({
             child: new St.Icon({ icon_name: 'edit-undo-symbolic', icon_size: 14 }),
-            style_class: 'o-tiling-spin-btn',
+            style_class: 'lattice-spin-btn',
         });
         entry_box.add_child(btn_reset);
         btn_reset.connect('clicked', () => updateValue(reset_value));
@@ -357,7 +357,7 @@ function tiled(ext: Ext): any {
     // Extension is "on" when it is NOT soft-disabled
     const isOn = !ext._ext_soft_disabled;
     return toggle(
-        _('Enable O-Tiling Extension'),
+        _('Enable Lattice Extension'),
         isOn,
         'view-grid-symbolic',
         (shouldEnable) => {
@@ -410,7 +410,7 @@ function presets_row(ext: Ext): any {
     for (const p of presets) {
         const btn = new St.Button({
             child: new St.Icon({ icon_name: p.icon, icon_size: 14 }),
-            style_class: 'o-tiling-spin-btn',
+            style_class: 'lattice-spin-btn',
         });
 
         btn.connect('clicked', () => {
@@ -469,13 +469,13 @@ export class WorkspaceNumberIndicator {
         this._ext = ext;
         // `true` = don't create a menu: the bar has no popup, and an empty one
         // would still open when clicking dead space between the pills.
-        this.button = new Button(0.0, 'O-Tiling Workspace Switcher', true);
+        this.button = new Button(0.0, 'Lattice Workspace Switcher', true);
         this.button.reactive = true;
         // Suppress the default panel-button hover box drawn behind the whole bar
-        this.button.add_style_class_name('o-tiling-ws-panel-button');
+        this.button.add_style_class_name('lattice-ws-panel-button');
 
         this._box = new St.BoxLayout({
-            style_class: 'o-tiling-ws-bar',
+            style_class: 'lattice-ws-bar',
             y_align: Clutter.ActorAlign.CENTER,
             reactive: true,
         });
@@ -572,10 +572,10 @@ export class WorkspaceNumberIndicator {
         const icon = new St.Icon({
             icon_name: 'view-grid-symbolic',
             icon_size: 13,
-            style_class: 'o-tiling-ws-overview-icon',
+            style_class: 'lattice-ws-overview-icon',
         });
         this._ovBtn = new St.Button({
-            style_class: 'o-tiling-ws-overview-btn',
+            style_class: 'lattice-ws-overview-btn',
             child: icon,
             y_align: Clutter.ActorAlign.CENTER,
             style: `border-radius: ${radius}px;`,
@@ -662,15 +662,15 @@ export class WorkspaceNumberIndicator {
                 y_align: Clutter.ActorAlign.CENTER,
             });
             const btn = new St.Button({
-                style_class: 'o-tiling-ws-btn o-tiling-ws-index-btn o-tiling-ws-btn-active',
+                style_class: 'lattice-ws-btn lattice-ws-index-btn lattice-ws-btn-active',
                 child: label,
                 y_align: Clutter.ActorAlign.CENTER,
             });
             if (activeStyle === 'pill') {
-                btn.add_style_class_name('o-tiling-ws-btn-active-pill');
+                btn.add_style_class_name('lattice-ws-btn-active-pill');
                 btn.style = `background-color: ${hintColor}; color: #ffffff; border-radius: ${radius}px;`;
             } else {
-                btn.add_style_class_name('o-tiling-ws-btn-active-outline');
+                btn.add_style_class_name('lattice-ws-btn-active-outline');
                 btn.style = `box-shadow: inset 0 0 0 1.5px ${hintColor}; color: ${hintColor}; border-radius: ${radius}px;`;
             }
             btn.connect('clicked', () => {
@@ -697,22 +697,22 @@ export class WorkspaceNumberIndicator {
                 }
 
                 const btn = new St.Button({
-                    style_class: 'o-tiling-ws-dot',
+                    style_class: 'lattice-ws-dot',
                     y_align: Clutter.ActorAlign.CENTER,
                 });
 
                 if (idx === current) {
-                    btn.add_style_class_name('o-tiling-ws-dot-active');
+                    btn.add_style_class_name('lattice-ws-dot-active');
                     if (activeStyle === 'pill') {
                         btn.style = `min-width: 26px; background-color: ${hintColor}; border-radius: ${radius}px;`;
                     } else {
                         btn.style = `min-width: 26px; box-shadow: inset 0 0 0 1.5px ${hintColor}; background-color: rgba(255, 255, 255, 0.2); border-radius: ${radius}px;`;
                     }
                 } else if (occupied && showOccupied) {
-                    btn.add_style_class_name('o-tiling-ws-dot-occupied');
+                    btn.add_style_class_name('lattice-ws-dot-occupied');
                     btn.style = `border-radius: ${Math.min(radius, 9)}px;`;
                 } else {
-                    btn.add_style_class_name('o-tiling-ws-dot-empty');
+                    btn.add_style_class_name('lattice-ws-dot-empty');
                     btn.style = `border-radius: ${Math.min(radius, 9)}px;`;
                 }
 
@@ -750,25 +750,25 @@ export class WorkspaceNumberIndicator {
                 y_align: Clutter.ActorAlign.CENTER,
             });
             const btn = new St.Button({
-                style_class: 'o-tiling-ws-btn',
+                style_class: 'lattice-ws-btn',
                 child: label,
                 y_align: Clutter.ActorAlign.CENTER,
             });
 
             if (idx === current) {
-                btn.add_style_class_name('o-tiling-ws-btn-active');
+                btn.add_style_class_name('lattice-ws-btn-active');
                 if (activeStyle === 'pill') {
-                    btn.add_style_class_name('o-tiling-ws-btn-active-pill');
+                    btn.add_style_class_name('lattice-ws-btn-active-pill');
                     btn.style = `background-color: ${hintColor}; color: #ffffff; border-radius: ${radius}px;`;
                 } else {
-                    btn.add_style_class_name('o-tiling-ws-btn-active-outline');
+                    btn.add_style_class_name('lattice-ws-btn-active-outline');
                     btn.style = `box-shadow: inset 0 0 0 1.5px ${hintColor}; color: ${hintColor}; border-radius: ${radius}px;`;
                 }
             } else if (occupied && showOccupied) {
-                btn.add_style_class_name('o-tiling-ws-btn-occupied');
+                btn.add_style_class_name('lattice-ws-btn-occupied');
                 btn.style = `border-radius: ${radius}px;`;
             } else {
-                btn.add_style_class_name('o-tiling-ws-btn-empty');
+                btn.add_style_class_name('lattice-ws-btn-empty');
                 btn.style = `border-radius: ${radius}px;`;
             }
 
@@ -813,12 +813,12 @@ export class WorkspaceNumberIndicator {
             }
             this._indexLabel.text = `${current + 1} / ${total}`;
             if (activeStyle === 'pill') {
-                btn.remove_style_class_name('o-tiling-ws-btn-active-outline');
-                btn.add_style_class_name('o-tiling-ws-btn-active-pill');
+                btn.remove_style_class_name('lattice-ws-btn-active-outline');
+                btn.add_style_class_name('lattice-ws-btn-active-pill');
                 btn.style = `background-color: ${hintColor}; color: #ffffff; border-radius: ${radius}px;`;
             } else {
-                btn.remove_style_class_name('o-tiling-ws-btn-active-pill');
-                btn.add_style_class_name('o-tiling-ws-btn-active-outline');
+                btn.remove_style_class_name('lattice-ws-btn-active-pill');
+                btn.add_style_class_name('lattice-ws-btn-active-outline');
                 btn.style = `box-shadow: inset 0 0 0 1.5px ${hintColor}; color: ${hintColor}; border-radius: ${radius}px;`;
             }
             return;
@@ -843,12 +843,12 @@ export class WorkspaceNumberIndicator {
                 const ws = wm.get_workspace_by_index(idx);
                 const occupied = isWorkspaceOccupied(ws);
 
-                btn.remove_style_class_name('o-tiling-ws-dot-active');
-                btn.remove_style_class_name('o-tiling-ws-dot-occupied');
-                btn.remove_style_class_name('o-tiling-ws-dot-empty');
+                btn.remove_style_class_name('lattice-ws-dot-active');
+                btn.remove_style_class_name('lattice-ws-dot-occupied');
+                btn.remove_style_class_name('lattice-ws-dot-empty');
 
                 if (idx === current) {
-                    btn.add_style_class_name('o-tiling-ws-dot-active');
+                    btn.add_style_class_name('lattice-ws-dot-active');
                     if (activeStyle === 'pill') {
                         btn.style = `min-width: 26px; background-color: ${hintColor}; border-radius: ${radius}px;`;
                     } else {
@@ -857,9 +857,9 @@ export class WorkspaceNumberIndicator {
                 } else {
                     btn.style = `border-radius: ${Math.min(radius, 9)}px;`;
                     if (occupied && showOccupied) {
-                        btn.add_style_class_name('o-tiling-ws-dot-occupied');
+                        btn.add_style_class_name('lattice-ws-dot-occupied');
                     } else {
-                        btn.add_style_class_name('o-tiling-ws-dot-empty');
+                        btn.add_style_class_name('lattice-ws-dot-empty');
                     }
                 }
             }
@@ -872,27 +872,27 @@ export class WorkspaceNumberIndicator {
             const ws = wm.get_workspace_by_index(idx);
             const occupied = isWorkspaceOccupied(ws);
 
-            btn.remove_style_class_name('o-tiling-ws-btn-active');
-            btn.remove_style_class_name('o-tiling-ws-btn-active-pill');
-            btn.remove_style_class_name('o-tiling-ws-btn-active-outline');
-            btn.remove_style_class_name('o-tiling-ws-btn-occupied');
-            btn.remove_style_class_name('o-tiling-ws-btn-empty');
+            btn.remove_style_class_name('lattice-ws-btn-active');
+            btn.remove_style_class_name('lattice-ws-btn-active-pill');
+            btn.remove_style_class_name('lattice-ws-btn-active-outline');
+            btn.remove_style_class_name('lattice-ws-btn-occupied');
+            btn.remove_style_class_name('lattice-ws-btn-empty');
 
             if (idx === current) {
-                btn.add_style_class_name('o-tiling-ws-btn-active');
+                btn.add_style_class_name('lattice-ws-btn-active');
                 if (activeStyle === 'pill') {
-                    btn.add_style_class_name('o-tiling-ws-btn-active-pill');
+                    btn.add_style_class_name('lattice-ws-btn-active-pill');
                     btn.style = `background-color: ${hintColor}; color: #ffffff; border-radius: ${radius}px;`;
                 } else {
-                    btn.add_style_class_name('o-tiling-ws-btn-active-outline');
+                    btn.add_style_class_name('lattice-ws-btn-active-outline');
                     btn.style = `box-shadow: inset 0 0 0 1.5px ${hintColor}; color: ${hintColor}; border-radius: ${radius}px;`;
                 }
             } else {
                 btn.style = `border-radius: ${radius}px;`;
                 if (occupied && showOccupied) {
-                    btn.add_style_class_name('o-tiling-ws-btn-occupied');
+                    btn.add_style_class_name('lattice-ws-btn-occupied');
                 } else {
-                    btn.add_style_class_name('o-tiling-ws-btn-empty');
+                    btn.add_style_class_name('lattice-ws-btn-empty');
                 }
             }
         }
@@ -925,7 +925,7 @@ class QuickSettingsToggle extends QuickMenuToggle {
             ? ext.button_gio_icon_auto_on
             : ext.button_gio_icon_auto_off;
 
-        super({ title: _('O-Tiling'), gicon: startIcon, toggleMode: true });
+        super({ title: _('Lattice'), gicon: startIcon, toggleMode: true });
         this.checked = !ext._ext_soft_disabled;
 
         this.connect('clicked', () => {
@@ -936,7 +936,7 @@ class QuickSettingsToggle extends QuickMenuToggle {
             }
         });
 
-        this.menu.setHeader(startIcon, _('O-Tiling'), _('Tiling Window Management'));
+        this.menu.setHeader(startIcon, _('Lattice'), _('Tiling Window Management'));
         this.menu.addMenuItem(workspace_tiled(ext));
         this.menu.addMenuItem(new PopupSeparatorMenuItem());
         this.menu.addMenuItem(toggle(
@@ -951,7 +951,7 @@ class QuickSettingsToggle extends QuickMenuToggle {
 
     updateIcon(gicon: any): void {
         this.gicon = gicon;
-        this.menu.setHeader(gicon, _('O-Tiling'), _('Tiling Window Management'));
+        this.menu.setHeader(gicon, _('Lattice'), _('Tiling Window Management'));
     }
 }) as unknown as { new (ext: Ext): QuickMenuToggle & { updateIcon(gicon: any): void } };
 

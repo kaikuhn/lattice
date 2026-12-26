@@ -12,7 +12,7 @@ export class Tint {
 
     constructor() {
         this.actor = new St.Bin({
-            style_class: 'o-tiling-tint-bg',
+            style_class: 'lattice-tint-bg',
             reactive: false,
             x_expand: true,
             y_expand: true,

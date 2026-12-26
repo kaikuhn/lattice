@@ -33,7 +33,7 @@ export class GLibExecutor<T> implements Executor<T> {
                     system.run(event);
                 } catch (e) {
                     // Prevent uncaught exceptions from killing the drain loop and causing silent wake() failures (GH#43).
-                    log.error(`o-tiling: unhandled exception while processing event: ${e}`);
+                    log.error(`lattice: unhandled exception while processing event: ${e}`);
                 }
             }
 

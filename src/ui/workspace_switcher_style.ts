@@ -106,7 +106,7 @@ export class WorkspaceSwitcherStyle {
         if (this._file) return;
 
         const css = buildCss(this._accentColor);
-        const path = `/tmp/o-tiling-ws-style-${GLib.get_monotonic_time()}.css`;
+        const path = `/tmp/lattice-ws-style-${GLib.get_monotonic_time()}.css`;
 
         try {
             GLib.file_set_contents(path, css);

@@ -4,10 +4,10 @@ import * as utils from '../../utils/utils.js';
 import * as result from '../../utils/result.js';
 import { getGtkCss } from './gtk.js';
 
-const O_TILING_START = '/* === O-TILING START === */';
-const O_TILING_END   = '/* === O-TILING END === */';
+const LATTICE_START = '/* === LATTICE START === */';
+const LATTICE_END   = '/* === LATTICE END === */';
 
-/** Removes the O-Tiling block from a gtk.css file (leaves the rest intact). */
+/** Removes the Lattice block from a gtk.css file (leaves the rest intact). */
 async function removeCssBlock(path: string): Promise<void> {
     if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
         return; // File doesn't exist — nothing to remove.
@@ -20,11 +20,11 @@ async function removeCssBlock(path: string): Promise<void> {
     }
 
     let content = read.value;
-    const startIndex = content.indexOf(O_TILING_START);
-    const endIndex   = content.indexOf(O_TILING_END);
+    const startIndex = content.indexOf(LATTICE_START);
+    const endIndex   = content.indexOf(LATTICE_END);
 
     if (startIndex !== -1 && endIndex !== -1 && endIndex > startIndex) {
-        content = content.slice(0, startIndex) + content.slice(endIndex + O_TILING_END.length);
+        content = content.slice(0, startIndex) + content.slice(endIndex + LATTICE_END.length);
         const write = await utils.write_string(path, content.trim() + '\n');
         if (write.kind === result.ERR) {
             log.warn(`Failed to write GTK CSS file at ${path}: ${write.value.format()}`);
@@ -33,7 +33,7 @@ async function removeCssBlock(path: string): Promise<void> {
 }
 
 /**
- * Restores the GTK theme to the stock default by removing the O-Tiling
+ * Restores the GTK theme to the stock default by removing the Lattice
  * CSS block that was previously injected into gtk-4.0/gtk.css and
  * gtk-3.0/gtk.css.  Safe to call even if no block is present.
  */
@@ -77,14 +77,14 @@ export async function applyThemeConsistency(style: 'rounded' | 'sharp' = 'rounde
                 }
             }
 
-            const startIndex = content.indexOf(O_TILING_START);
-            const endIndex   = content.indexOf(O_TILING_END);
+            const startIndex = content.indexOf(LATTICE_START);
+            const endIndex   = content.indexOf(LATTICE_END);
 
             if (startIndex !== -1 && endIndex !== -1 && endIndex > startIndex) {
-                content = content.slice(0, startIndex) + content.slice(endIndex + O_TILING_END.length);
+                content = content.slice(0, startIndex) + content.slice(endIndex + LATTICE_END.length);
             }
 
-            content = content.trim() + '\n\n' + O_TILING_START + '\n' + newCss + '\n' + O_TILING_END + '\n';
+            content = content.trim() + '\n\n' + LATTICE_START + '\n' + newCss + '\n' + LATTICE_END + '\n';
             const write = await utils.write_string(path, content.trimStart());
             if (write.kind === result.ERR) {
                 log.warn(`Failed to write GTK CSS file at ${path}: ${write.value.format()}`);

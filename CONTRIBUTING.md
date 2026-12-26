@@ -1,6 +1,6 @@
-# Contributing to O-tiling
+# Contributing to Lattice
 
-Thanks for wanting to help. O-tiling is Auto Tiling GNOME Shell extension, and it is maintained by one person in their spare time. A few simple rules keep the project healthy and keep reviews fast for everyone.
+Thanks for wanting to help. Lattice is an auto-tiling GNOME Shell extension, and it is maintained by one person in their spare time. A few simple rules keep the project healthy and keep reviews fast for everyone.
 
 **The short version:** open an issue first, keep your PR small, test it on a real GNOME session, and understand every line you submit.
 
@@ -20,7 +20,7 @@ PRs that arrive with no linked issue, no explanation, and a big pile of changes 
 
 Include these so the bug can be fixed instead of guessed at:
 
-- O-tiling version
+- Lattice version
 - GNOME Shell version (`gnome-shell --version`)
 - Distro, and Wayland or X11
 - Steps to reproduce
@@ -63,7 +63,7 @@ If a maintainer asks "why did you do it this way?" and the answer is "the AI wro
 
 ## 6. GNOME extension rules
 
-O-tiling is published on extensions.gnome.org, so it has to follow their review rules. In practice:
+Lattice is meant to be published on extensions.gnome.org, so it has to follow their review rules. In practice:
 
 - **`disable()` must undo everything `enable()` did.** Restore patched methods, disconnect signals, remove timeouts, destroy actors.
 - Do not leave anything running after the extension is disabled.
@@ -120,4 +120,4 @@ Keep them short and accurate. Your PR description should include:
 
 Not a coder? You can still help by reporting clear bugs, testing releases on your distro, improving docs, or answering questions in issues.
 
-Thank you for helping make O-tiling better.
+Thank you for helping make Lattice better.

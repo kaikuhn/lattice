@@ -11,7 +11,7 @@ const SCRIPT_DIR = GLib.path_get_dirname(new Error().stack!.split(':')[0].slice(
 
 import * as config from './config.js';
 
-const WM_CLASS_ID = 'o-tiling-exceptions';
+const WM_CLASS_ID = 'lattice-exceptions';
 
 class App {
     config: config.Config = new config.Config();
@@ -170,10 +170,10 @@ function println(message: string) {
 /** Initialize Adw and start the application */
 function main() {
     GLib.set_prgname(WM_CLASS_ID);
-    GLib.set_application_name('O-Tiling Floating Window Exceptions');
+    GLib.set_application_name('Lattice Floating Window Exceptions');
 
     const app = new Adw.Application({
-        application_id: 'com.o_tiling.floating_exceptions',
+        application_id: 'io.github.kaikuhn.lattice.floating_exceptions',
         flags: Gio.ApplicationFlags.FLAGS_NONE,
     });
 

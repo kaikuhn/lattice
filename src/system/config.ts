@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import * as log from '../utils/log.js';
 
 
-const CONF_DIR: string = GLib.get_user_config_dir() + '/o-tiling';
+const CONF_DIR: string = GLib.get_user_config_dir() + '/lattice';
 export let CONF_FILE: string = CONF_DIR + '/config.json';
 
 export interface FloatRule {
@@ -31,7 +31,7 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'Conky' },
     { title: 'Discord Updater' },
     { class: 'Enpass', title: 'Enpass Assistant' },
-    { class: 'o-tiling-exceptions' },
+    { class: 'lattice-exceptions' },
     { class: 'Gjs', title: 'Settings' },
     { class: 'Gnome-initial-setup' },
     { class: 'Gnome-terminal', title: 'Preferences – General' },
@@ -287,11 +287,11 @@ export class Config {
             if (!conf.query_exists(null)) {
                 const dir = Gio.File.new_for_path(CONF_DIR);
                 if (!dir.query_exists(null) && !dir.make_directory(null)) {
-                    return { tag: 1, why: 'failed to create o-tiling config directory' };
+                    return { tag: 1, why: 'failed to create lattice config directory' };
                 }
 
                 const example = new Config();
-                example.float.push({ class: 'o-tiling-example', title: 'o-tiling-example' });
+                example.float.push({ class: 'lattice-example', title: 'lattice-example' });
 
                 conf.create(Gio.FileCreateFlags.NONE, null).write_all(JSON.stringify(example, undefined, 2), null);
             }
@@ -318,7 +318,7 @@ export class Config {
                 });
             });
         } catch (why) {
-            return { tag: 1, why: `failed to read o-tiling config: ${why}` };
+            return { tag: 1, why: `failed to read lattice config: ${why}` };
         }
     }
 

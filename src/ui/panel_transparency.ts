@@ -16,7 +16,7 @@ export class PanelTransparencyManager {
         if (this._file) return;   // already enabled
 
         const css = this._buildCss();
-        const path = `/tmp/o-tiling-panel-transparency-${GLib.get_monotonic_time()}.css`;
+        const path = `/tmp/lattice-panel-transparency-${GLib.get_monotonic_time()}.css`;
 
         try {
             GLib.file_set_contents(path, css);
@@ -103,7 +103,7 @@ export class PanelTransparencyManager {
         const alpha = (this._opacity / 100).toFixed(2);
 
         return `
-/* === O-Tiling: Panel Transparency === */
+/* === Lattice: Panel Transparency === */
 
 /* The main panel bar */
 #panel,

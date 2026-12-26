@@ -1,18 +1,18 @@
 /* ── Base Styles (Light Mode) ───────────────────────────────── */
 
-.o-tiling-active-hint {
+.lattice-active-hint {
     border-style: solid;
     border-color: #3584e4;
     border-radius: 14px;
     border-width: 4px;
 }
 
-.o-tiling-overlay {
+.lattice-overlay {
     background-color: rgba(53, 132, 228, 0.3);
     border-radius: 14px;
 }
 
-.o-tiling-overlay-label {
+.lattice-overlay-label {
     color: #ffffff;
     font-weight: bold;
     font-size: 14pt;
@@ -22,38 +22,38 @@
     padding: 6px 18px;
 }
 
-.o-tiling-border-normal {
+.lattice-border-normal {
     border-width: 1px;
 }
 
-.o-tiling-border-maximize {
+.lattice-border-maximize {
     border-width: 0px;
     border-radius: 0px;
 }
 
 /* ── Panel menu spin-box control ─────────────────────────── */
 
-.o-tiling-spin-box {
+.lattice-spin-box {
     spacing: 2px;
     border-radius: 8px;
     background-color: rgba(0, 0, 0, 0.08);
     padding: 2px;
 }
 
-.o-tiling-spin-btn {
+.lattice-spin-btn {
     border-radius: 6px;
     padding: 4px 6px;
 }
 
-.o-tiling-spin-btn:hover {
+.lattice-spin-btn:hover {
     background-color: rgba(0, 0, 0, 0.1);
 }
 
-.o-tiling-spin-btn:active {
+.lattice-spin-btn:active {
     background-color: rgba(0, 0, 0, 0.16);
 }
 
-.o-tiling-spin-value {
+.lattice-spin-value {
     min-width: 24px;
     text-align: center;
     padding: 0 4px;
@@ -61,34 +61,34 @@
 
 /* ── Panel menu color swatch ─────────────────────────────── */
 
-.o-tiling-color-swatch {
+.lattice-color-swatch {
     border-radius: 50px;
     border: 2px solid rgba(0, 0, 0, 0.15);
     min-width: 22px;
     min-height: 22px;
 }
 
-.o-tiling-color-swatch:hover {
+.lattice-color-swatch:hover {
     border-color: rgba(0, 0, 0, 0.35);
 }
 
 /* ── Search dialog ───────────────────────────────────────── */
 
-.o-tiling-search-element:select {
+.lattice-search-element:select {
     background: rgba(0, 0, 0, 0.1);
     border-radius: 5px;
     color: #333;
 }
 
-.o-tiling-search-icon {
+.lattice-search-icon {
     margin-right: 10px;
 }
 
-.o-tiling-search-cat {
+.lattice-search-cat {
     margin-right: 10px;
 }
 
-.o-tiling-search-element {
+.lattice-search-element {
     padding-left: 10px;
     padding-right: 2px;
     padding-top: 6px;
@@ -97,7 +97,7 @@
 
 /* ── Tab bar (stacking) — frosted-glass redesign ─────────── */
 
-.o-tiling-stack {
+.lattice-stack {
     background-color: rgba(0, 0, 0, 0.52);
     border-radius: 10px 10px 0px 0px;
     border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
@@ -106,7 +106,7 @@
     min-height: 38px;
 }
 
-.o-tiling-tab {
+.lattice-tab {
     border-radius: 6px;
     padding: 2px 10px;
     font-size: 13px;
@@ -119,30 +119,30 @@
     max-width: 160px;
 }
 
-.o-tiling-tab:hover {
+.lattice-tab:hover {
     background-color: rgba(255, 255, 255, 0.08);
     color: rgba(255, 255, 255, 0.80);
 }
 
-.o-tiling-tab-active {
+.lattice-tab-active {
     font-weight: 500;
     color: #ffffff;
     /* background-color is set programmatically from hint_color_rgba() */
 }
 
-.o-tiling-tab-inactive {
+.lattice-tab-inactive {
     color: rgba(255, 255, 255, 0.50);
     background-color: transparent;
 }
 
-.o-tiling-tab-urgent {
-    animation-name: o-tiling-pulse;
+.lattice-tab-urgent {
+    animation-name: lattice-pulse;
     animation-duration: 1.4s;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
 }
 
-@keyframes o-tiling-pulse {
+@keyframes lattice-pulse {
 
     0%,
     100% {
@@ -156,7 +156,7 @@
 
 /* ── Panel menu enhancements ─────────────────────────────── */
 
-.o-tiling-menu {
+.lattice-menu {
     min-width: 300px;
 }
 
@@ -168,12 +168,12 @@
 
 /* The bar draws its own pills, so strip the stock panel-button chrome —
    otherwise GNOME paints a rounded box behind the whole bar on hover. */
-.o-tiling-ws-panel-button,
-.o-tiling-ws-panel-button:hover,
-.o-tiling-ws-panel-button:active,
-.o-tiling-ws-panel-button:focus,
-.o-tiling-ws-panel-button:checked,
-.o-tiling-ws-panel-button:overview {
+.lattice-ws-panel-button,
+.lattice-ws-panel-button:hover,
+.lattice-ws-panel-button:active,
+.lattice-ws-panel-button:focus,
+.lattice-ws-panel-button:checked,
+.lattice-ws-panel-button:overview {
     background-color: transparent;
     background-gradient-start: transparent;
     background-gradient-end: transparent;
@@ -184,13 +184,13 @@
     margin: 0;
 }
 
-.o-tiling-ws-bar {
+.lattice-ws-bar {
     spacing: 3px;
     padding: 0 2px;
 }
 
 /* Overview toggle button — same pill style as number buttons */
-.o-tiling-ws-overview-btn {
+.lattice-ws-overview-btn {
     border-radius: 99px;
     border: none;
     padding: 2px 7px;
@@ -200,28 +200,28 @@
     transition-duration: 120ms;
 }
 
-.o-tiling-ws-overview-btn StIcon {
+.lattice-ws-overview-btn StIcon {
     color: rgba(255, 255, 255, 0.60);
     icon-shadow: none;
 }
 
-.o-tiling-ws-overview-btn:hover,
-.o-tiling-ws-overview-btn:focus {
+.lattice-ws-overview-btn:hover,
+.lattice-ws-overview-btn:focus {
     border: none;
     background-color: rgba(255, 255, 255, 0.18);
 }
 
-.o-tiling-ws-overview-btn:hover StIcon {
+.lattice-ws-overview-btn:hover StIcon {
     color: rgba(255, 255, 255, 0.95);
 }
 
-.o-tiling-ws-overview-btn:active {
+.lattice-ws-overview-btn:active {
     border: none;
     background-color: rgba(255, 255, 255, 0.24);
 }
 
 /* Individual workspace number pill — all have a visible bg pill */
-.o-tiling-ws-btn {
+.lattice-ws-btn {
     border-radius: 99px;
     border: none;
     padding: 2px 8px;
@@ -234,49 +234,49 @@
     transition-duration: 120ms;
 }
 
-.o-tiling-ws-btn:hover,
-.o-tiling-ws-btn:focus {
+.lattice-ws-btn:hover,
+.lattice-ws-btn:focus {
     border: none;
     background-color: rgba(255, 255, 255, 0.18);
     color: rgba(255, 255, 255, 0.90);
 }
 
 /* Occupied workspace pill (has open windows) */
-.o-tiling-ws-btn-occupied {
+.lattice-ws-btn-occupied {
     color: rgba(255, 255, 255, 0.85);
     background-color: rgba(255, 255, 255, 0.14);
     font-weight: 600;
 }
 
 /* Empty workspace pill (no windows) */
-.o-tiling-ws-btn-empty {
+.lattice-ws-btn-empty {
     color: rgba(255, 255, 255, 0.35);
     background-color: rgba(255, 255, 255, 0.05);
 }
 
 /* Active pill — ring or fill & text color set inline from hint_color_rgba() */
-.o-tiling-ws-btn-active {
+.lattice-ws-btn-active {
     border: none;
     font-weight: 700;
 }
 
-.o-tiling-ws-btn-active-pill {
+.lattice-ws-btn-active-pill {
     border: none;
 }
 
-.o-tiling-ws-btn-active-outline {
+.lattice-ws-btn-active-outline {
     border: none;
     background-color: rgba(255, 255, 255, 0.06);
 }
 
-.o-tiling-ws-btn-active:hover,
-.o-tiling-ws-btn-active:focus {
+.lattice-ws-btn-active:hover,
+.lattice-ws-btn-active:focus {
     border: none;
     opacity: 0.92;
 }
 
 /* Compact index pill ("2 / 4") */
-.o-tiling-ws-index-btn {
+.lattice-ws-index-btn {
     padding: 2px 10px;
     min-width: 42px;
     font-weight: 600;
@@ -284,7 +284,7 @@
 
 /* ── Hyprland Dots Mode ──────────────────────────────────── */
 
-.o-tiling-ws-dot {
+.lattice-ws-dot {
     border-radius: 99px;
     border: none;
     padding: 0;
@@ -295,21 +295,21 @@
     transition-duration: 150ms;
 }
 
-.o-tiling-ws-dot:hover,
-.o-tiling-ws-dot:focus {
+.lattice-ws-dot:hover,
+.lattice-ws-dot:focus {
     background-color: rgba(255, 255, 255, 0.50);
 }
 
-.o-tiling-ws-dot-occupied {
+.lattice-ws-dot-occupied {
     background-color: rgba(255, 255, 255, 0.65);
 }
 
-.o-tiling-ws-dot-empty {
+.lattice-ws-dot-empty {
     background-color: rgba(255, 255, 255, 0.20);
 }
 
 /* Active dot expands into an elongated pill */
-.o-tiling-ws-dot-active {
+.lattice-ws-dot-active {
     min-width: 26px;
 }
 
@@ -317,27 +317,27 @@
 /* ── Dark Mode Overrides ────────────────────────────────────── */
 
 @media (prefers-color-scheme: dark) {
-    .o-tiling-spin-box {
+    .lattice-spin-box {
         background-color: rgba(255, 255, 255, 0.06);
     }
 
-    .o-tiling-spin-btn:hover {
+    .lattice-spin-btn:hover {
         background-color: rgba(255, 255, 255, 0.12);
     }
 
-    .o-tiling-spin-btn:active {
+    .lattice-spin-btn:active {
         background-color: rgba(255, 255, 255, 0.18);
     }
 
-    .o-tiling-color-swatch {
+    .lattice-color-swatch {
         border: 2px solid rgba(255, 255, 255, 0.15);
     }
 
-    .o-tiling-color-swatch:hover {
+    .lattice-color-swatch:hover {
         border-color: rgba(255, 255, 255, 0.35);
     }
 
-    .o-tiling-search-element:select {
+    .lattice-search-element:select {
         background: rgba(246, 246, 246, .2);
         color: #EDEDED;
     }
@@ -349,31 +349,31 @@
 /* ── High Contrast Overrides ─────────────────────────────────── */
 
 @media (prefers-contrast: more) {
-    .o-tiling-active-hint {
+    .lattice-active-hint {
         border-color: #ffffff;
         box-shadow: 0 0 0 2px #000000;
     }
 
-    .o-tiling-overlay {
+    .lattice-overlay {
         background-color: rgba(255, 255, 255, 0.4);
     }
 
-    .o-tiling-tab {
+    .lattice-tab {
         border: 2px solid white;
         color: white;
     }
 
-    .o-tiling-tab-active {
+    .lattice-tab-active {
         background: white;
         color: black;
     }
 
-    .o-tiling-tab-inactive {
+    .lattice-tab-inactive {
         background: black;
         color: white;
     }
 
-    .o-tiling-tab-urgent {
+    .lattice-tab-urgent {
         background: #ff0000;
         color: white;
     }

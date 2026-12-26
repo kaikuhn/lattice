@@ -298,12 +298,12 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
         this._log_level_cleanup = log.init_log_level(this.settings.ext);
         this.overlay = new St.BoxLayout({
-            style_class: "o-tiling-overlay",
+            style_class: "lattice-overlay",
             visible: false,
             reactive: false,
         });
         this.overlay_label = new St.Label({
-            style_class: "o-tiling-overlay-label",
+            style_class: "lattice-overlay-label",
             text: "",
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
@@ -3972,16 +3972,16 @@ export class Ext extends Ecs.System<ExtEvent> {
 }
 
 declare global {
-    var oTilingExtension: any;
+    var latticeExtension: any;
 }
 
 // Kept at module level so signals_remove() (called from ext_soft_disable) cannot disconnect it.
 let _osk_signal: SignalID = 0;
 let _osk_startup_signal: SignalID = 0;
 
-export default class OTilingExtension extends Extension {
+export default class LatticeExtension extends Extension {
     enable() {
-        globalThis.oTilingExtension = this;
+        globalThis.latticeExtension = this;
         log.info('enable');
 
         if (!ext) {
@@ -4031,7 +4031,7 @@ export default class OTilingExtension extends Extension {
         const currentPanel = (Main as any).panel;
         if (!indicator && currentPanel) {
             indicator = new PanelSettings.Indicator(ext);
-            currentPanel.addToStatusArea('o-tiling', indicator.button);
+            currentPanel.addToStatusArea('lattice', indicator.button);
             indicator.button.visible = !ext.settings.hide_panel_icon();
         }
 
@@ -4091,7 +4091,7 @@ export default class OTilingExtension extends Extension {
             _osk_signal = 0;
         }
 
-        delete globalThis.oTilingExtension;
+        delete globalThis.latticeExtension;
         layoutManager.removeChrome(ext!.overlay as any);
         ext!.destroy();
         _hide_skip_taskbar_windows();
@@ -4164,7 +4164,7 @@ function _toggle_workspace_number_indicator(enable: boolean): void {
         if (!workspace_number_indicator) {
             workspace_number_indicator = new PanelSettings.WorkspaceNumberIndicator(ext);
             const pos = ext?.settings?.workspace_indicator_position() ?? 'left';
-            currentPanel.addToStatusArea('o-tiling-ws-number', workspace_number_indicator.button, 1, pos);
+            currentPanel.addToStatusArea('lattice-ws-number', workspace_number_indicator.button, 1, pos);
         }
         // Hide the GNOME dot indicator if found
         if (builtinIndicator) builtinIndicator.hide();
@@ -4316,7 +4316,7 @@ function _show_skip_taskbar_windows(ext: Ext) {
     }
 }
 
-/** Cleans up and restores the decorators for skip_taskbar when o-tiling is disabled. Called on extension disable. */
+/** Cleans up and restores the decorators for skip_taskbar when lattice is disabled. Called on extension disable. */
 function _hide_skip_taskbar_windows() {
     if (WS_OVERVIEW_KEY && default_isoverviewwindow_ws !== null) {
         if (default_isoverviewwindow_ws) {

@@ -18,7 +18,7 @@ export class ThemeConsistencyManager {
         }
 
         this._currentStyle = style;
-        const path = `/tmp/o-tiling-theme-consistency-${GLib.get_monotonic_time()}.css`;
+        const path = `/tmp/lattice-theme-consistency-${GLib.get_monotonic_time()}.css`;
 
         try {
             const css = getGnomeShellCss(style);

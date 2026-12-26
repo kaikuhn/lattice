@@ -1,5 +1,5 @@
-UUID    := o-tiling@oliwebd.github.com
-NAME    := o-tiling
+UUID    := lattice@kaikuhn.github.com
+NAME    := lattice
 INSTALL := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 DIST    := dist
 

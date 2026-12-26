@@ -1,9 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/package",
-  "name": "o-tiling",
-  "version": "2.13.00",
+  "name": "lattice",
+  "version": "0.1.0",
   "description": "Auto-tiling extension for GNOME Shell with 'Aura' focus border, customizable workspace overview styling, and theme consistency.",
-  "author": "oliwebd",
+  "author": "kaikuhn",
   "type": "module",
   "scripts": {
     "build": "tsc && prettier --write 'dist/**/*.js' && node scripts/format-dist.mjs",
@@ -12,7 +12,7 @@
     "deploy": "pnpm run lint && pnpm run type-check && pnpm run build",
     "lint:dist": "../GER/ego-lint ./dist",
     "shexli": "make shexli",
-    "log": "journalctl -f -o cat /usr/bin/gnome-shell | grep o-tiling",
+    "log": "journalctl -f -o cat /usr/bin/gnome-shell | grep lattice",
     "local-install": "make install"
   },
   "devDependencies": {
