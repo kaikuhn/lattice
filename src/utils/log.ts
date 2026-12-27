@@ -1,3 +1,8 @@
+/**
+ * Logging helpers. Messages are prefixed with `lattice:` and filtered by the
+ * `log-level` setting, which is read live so changes apply without a restart.
+ */
+
 // simplified log4j levels
 export enum LOG_LEVELS {
     OFF,
@@ -9,6 +14,10 @@ export enum LOG_LEVELS {
 
 let _level = 0;
 
+/**
+ * Reads the log level from `settings` and keeps it in sync. Returns a function
+ * that disconnects the change handler; call it on disable.
+ */
 export function init_log_level(settings: any): () => void {
     if (!settings) return () => { };
     _level = settings.get_uint('log-level');
@@ -23,6 +32,7 @@ export function log_level() {
     return _level;
 }
 
+/** Logs unconditionally, regardless of the log level. */
 export function log(text: string) {
     console.log('lattice: ' + text);
 }

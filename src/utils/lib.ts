@@ -1,3 +1,8 @@
+/**
+ * Small general helpers: null handling, Meta grab-op checks, and wrappers that
+ * hide API differences between GNOME Shell versions.
+ */
+
 import * as log from './log.js';
 import * as rectangle from './rectangle.js';
 
@@ -7,6 +12,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 
+/** Size constraints of an X11 window (WM_NORMAL_HINTS). */
 export interface SizeHint {
     minimum: [number, number];
     increment: [number, number];
@@ -18,22 +24,27 @@ export enum Orientation {
     VERTICAL = 1,
 }
 
+/** Returns the `nth` element counted from the end (0 = last). */
 export function nth_rev<T>(array: Array<T>, nth: number): T | null {
     return array[array.length - nth - 1];
 }
 
+/** Applies `func` to `input` if it is set, otherwise returns `null`. */
 export function ok<T, X>(input: T | null, func: (a: T) => X | null): X | null {
     return input ? func(input) : null;
 }
 
+/** Applies `ok_func` to `input` if it is set, otherwise returns `or_func()`. */
 export function ok_or_else<A, B>(input: A | null, ok_func: (input: A) => B, or_func: () => B): B {
     return input ? ok_func(input) : or_func();
 }
 
+/** Returns `input` if it is set, otherwise `func()`. */
 export function or_else<T>(input: T | null, func: () => T | null): T | null {
     return input ? input : func();
 }
 
+/** Runs `callback` and logs how long it took. */
 export function bench<T>(name: string, callback: () => T): T {
     const start = new Date().getMilliseconds();
     const value = callback();
@@ -44,6 +55,7 @@ export function bench<T>(name: string, callback: () => T): T {
     return value;
 }
 
+/** Index of the monitor that currently has the pointer or keyboard focus. */
 export function active_monitor_index(): number {
     // GNOME 49+ uses get_current_logical_monitor() on backend, while GNOME 48 uses get_current_monitor() on display.
     if (typeof (global as any).backend.get_current_logical_monitor === 'function')
@@ -51,6 +63,7 @@ export function active_monitor_index(): number {
     return (global as any).display.get_current_monitor();
 }
 
+/** Geometry of the active monitor. */
 export function current_monitor(): Rectangle {
     const idx = active_monitor_index();
     const rect = (global as any).display.get_monitor_geometry(idx);
@@ -63,6 +76,7 @@ export function cursor_rect(): Rectangle {
     return new rectangle.Rectangle([x, y, 1, 1]);
 }
 
+/** Logs `value` at debug level and returns it unchanged. */
 export function dbg<T>(value: T): T {
     log.debug(String(value));
     return value;
@@ -80,6 +94,7 @@ export function* get_children(actor: Clutter.Actor): IterableIterator<Clutter.Ac
     }
 }
 
+/** Calls `next_func` for each item and `between_func` between two items. */
 export function join<T>(iterator: IterableIterator<T>, next_func: (arg: T) => void, between_func: () => void) {
     ok(iterator.next().value, (first) => {
         next_func(first);
@@ -91,11 +106,13 @@ export function join<T>(iterator: IterableIterator<T>, next_func: (arg: T) => vo
     });
 }
 
+/** True if the grab operation was started from the keyboard. */
 export function is_keyboard_op(op: number): boolean {
     const window_flag_keyboard = Meta.GrabOp.KEYBOARD_MOVING & ~Meta.GrabOp.WINDOW_BASE;
     return (op & window_flag_keyboard) != 0;
 }
 
+/** True if the grab operation resizes the window. */
 export function is_resize_op(op: number): boolean {
     const window_dir_mask =
         (Meta.GrabOp.RESIZING_N | Meta.GrabOp.RESIZING_E | Meta.GrabOp.RESIZING_S | Meta.GrabOp.RESIZING_W) &
@@ -106,10 +123,12 @@ export function is_resize_op(op: number): boolean {
     );
 }
 
+/** True if the grab operation moves the window. */
 export function is_move_op(op: number): boolean {
     return !is_resize_op(op);
 }
 
+/** Readable name of an `Orientation`, for logs. */
 export function orientation_as_str(value: number): string {
     return value == 0 ? 'Orientation::Horizontal' : 'Orientation::Vertical';
 }
@@ -123,16 +142,19 @@ export function recursive_remove_children(actor: Clutter.Actor) {
     actor.remove_all_children();
 }
 
+/** Rounds `value` to the nearest multiple of `increment`. */
 export function round_increment(value: number, increment: number): number {
     return Math.round(value / increment) * increment;
 }
 
+/** Rounds `n` to `digits` decimal places without floating point artifacts. */
 export function round_to(n: number, digits: number): number {
     const m = Math.pow(10, digits);
     n = parseFloat((n * m).toFixed(11));
     return Math.round(n) / m;
 }
 
+/** Creates a horizontal separator for panel menus. */
 export function separator(): any {
     return new St.BoxLayout({ style_class: 'lattice-separator', x_expand: true });
 }
@@ -148,6 +170,7 @@ export function unmaximize(window: Meta.Window) {
     else (window as any).unmaximize(Meta.MaximizeFlags.BOTH);
 }
 
+/** True if the window is maximized in at least one direction. */
 export function is_maximized(window: Meta.Window): boolean {
     return window.maximized_horizontally || window.maximized_vertically;
 }
