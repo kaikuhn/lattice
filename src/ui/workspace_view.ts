@@ -379,6 +379,7 @@ export class WorkspaceView {
                 const w: Meta.Window | undefined = source?.meta_window;
                 if (!w || w.is_on_all_workspaces() || w.get_workspace()?.index() === index) return false;
                 w.change_workspace_by_index(index, false);
+                this.ext.workspaces.leave_if_empty(w.get_window_type());
                 return true;
             },
         };
