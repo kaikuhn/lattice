@@ -5,6 +5,7 @@
 
 import type { Ext } from '../extension.js';
 import type { Entity } from '../core/ecs.js';
+import type { ShellWindow } from '../window/window.js';
 import { Fork } from './fork.js';
 import * as Node from './node.js';
 import { Rectangle } from '../utils/rectangle.js';
@@ -18,6 +19,15 @@ export enum PresetType {
     SPIRAL = 'spiral',
 }
 
+/** The tiled windows a preset would rearrange: those on `workspace` and `monitor`. */
+export function preset_windows(ext: Ext, workspace: number, monitor: number): ShellWindow[] {
+    if (!ext.auto_tiler) return [];
+    const attached = ext.auto_tiler.attached;
+    return Array.from(ext.windows.values()).filter(
+        w => w.known_workspace === workspace && w.meta.get_monitor() === monitor && attached.contains(w.entity)
+    );
+}
+
 /**
  * Replaces the tree of `workspace` with the layout `preset`, on `monitor`.
  *
@@ -28,10 +38,7 @@ export enum PresetType {
 export function apply_preset(ext: Ext, preset: PresetType, workspace: number, monitor: number) {
     if (!ext.auto_tiler) return;
 
-    // Get all windows currently tiled on this workspace
-    const ws_windows = Array.from(ext.windows.values()).filter(
-        w => w.known_workspace === workspace && ext.auto_tiler!.attached.contains(w.entity)
-    );
+    const ws_windows = preset_windows(ext, workspace, monitor);
 
     if (ws_windows.length < 2) return;
 
@@ -112,11 +119,11 @@ function register_parents(forest: any, attached: any, fork_entity: Entity, fork:
  *
  * - `COLUMNS`/`STACKED`: one window per column/row, all the same size.
  * - `SPIRAL`: each step splits the remaining area in half, alternating direction.
- * - `GRID`: hand-made layouts for 3 to 6 windows. With more than 6 windows
- *   only the first 6 are placed; the panel menu only enables presets for
- *   2 to 6 windows.
+ * - `GRID`: 3 windows are one main window with two stacked beside it; from
+ *   4 windows on, two columns with half of the windows in each (the right
+ *   column takes the extra window).
  */
-function build_topology(
+export function build_topology(
     forest: any,
     preset: PresetType,
     entities: Array<Entity>,
@@ -175,7 +182,7 @@ function build_topology(
         return [entity, fork];
     }
 
-    // PresetType.GRID Dynamic Grid layout for 3 to 6 windows
+    // PresetType.GRID
     const len = entities.length;
     if (len === 3) {
         // 1 left (main), 2 right (vertical split)
@@ -187,50 +194,22 @@ function build_topology(
         const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
         fork.set_orientation(Lib.Orientation.HORIZONTAL);
         return [entity, fork];
-    } else if (len === 4) {
-        // 2x2 grid Split horizontal, then split both left and right vertically
-        const sub_area_l = area.clone();
-        sub_area_l.width = area.width / 2;
-        const [left_entity, _lfork] = build_topology(forest, PresetType.STACKED, entities.slice(0, 2), sub_area_l, workspace, monitor);
-        const left = Node.Node.fork(left_entity);
-
-        const sub_area_r = area.clone();
-        sub_area_r.width = area.width / 2;
-        const [right_entity, _rfork] = build_topology(forest, PresetType.STACKED, entities.slice(2, 4), sub_area_r, workspace, monitor);
-        const right = Node.Node.fork(right_entity);
-
-        const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
-        fork.set_orientation(Lib.Orientation.HORIZONTAL);
-        return [entity, fork];
-    } else if (len === 5) {
-        // 2 left (vertical split), 3 right (grid or stacked)
-        const sub_area_l = area.clone();
-        sub_area_l.width = area.width / 2;
-        const [left_entity, _lfork] = build_topology(forest, PresetType.STACKED, entities.slice(0, 2), sub_area_l, workspace, monitor);
-        const left = Node.Node.fork(left_entity);
-
-        const sub_area_r = area.clone();
-        sub_area_r.width = area.width / 2;
-        const [right_entity, _rfork] = build_topology(forest, PresetType.STACKED, entities.slice(2, 5), sub_area_r, workspace, monitor);
-        const right = Node.Node.fork(right_entity);
-
-        const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
-        fork.set_orientation(Lib.Orientation.HORIZONTAL);
-        return [entity, fork];
-    } else {
-        // len === 6: 3 left (vertical), 3 right (vertical)
-        const sub_area_l = area.clone();
-        sub_area_l.width = area.width / 2;
-        const [left_entity, _lfork] = build_topology(forest, PresetType.STACKED, entities.slice(0, 3), sub_area_l, workspace, monitor);
-        const left = Node.Node.fork(left_entity);
-
-        const sub_area_r = area.clone();
-        sub_area_r.width = area.width / 2;
-        const [right_entity, _rfork] = build_topology(forest, PresetType.STACKED, entities.slice(3, 6), sub_area_r, workspace, monitor);
-        const right = Node.Node.fork(right_entity);
-
-        const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
-        fork.set_orientation(Lib.Orientation.HORIZONTAL);
-        return [entity, fork];
     }
+
+    // Two columns, each split vertically: 2+2, 2+3, 3+3, 3+4, ...
+    const half = Math.floor(len / 2);
+
+    const sub_area_l = area.clone();
+    sub_area_l.width = area.width / 2;
+    const [left_entity, _lfork] = build_topology(forest, PresetType.STACKED, entities.slice(0, half), sub_area_l, workspace, monitor);
+    const left = Node.Node.fork(left_entity);
+
+    const sub_area_r = area.clone();
+    sub_area_r.width = area.width / 2;
+    const [right_entity, _rfork] = build_topology(forest, PresetType.STACKED, entities.slice(half), sub_area_r, workspace, monitor);
+    const right = Node.Node.fork(right_entity);
+
+    const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
+    fork.set_orientation(Lib.Orientation.HORIZONTAL);
+    return [entity, fork];
 }
