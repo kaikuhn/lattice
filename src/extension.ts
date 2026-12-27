@@ -2580,10 +2580,12 @@ export class Ext extends Ecs.System<ExtEvent> {
                     grab_focus();
                 };
 
-                // A window on a hidden workspace draws no frame until the workspace is shown,
-                // so tile it now; the overview then shows it in place. A size change once the
-                // client commits its real size reflows it like any tiled window.
-                if ((actor as Clutter.Actor).mapped || win.workspace_id() !== this.active_workspace()) {
+                // A window draws no frame while it is hidden: on a workspace that is not shown, or
+                // on any workspace while the overview is open. Tile it now, so the overview shows
+                // it in place. A size change once the client commits its real size reflows it like
+                // any tiled window.
+                const hidden = overview.visible || win.workspace_id() !== this.active_workspace();
+                if ((actor as Clutter.Actor).mapped || hidden) {
                     tile();
                 } else {
                     const id = actor.connect('first-frame', () => {
