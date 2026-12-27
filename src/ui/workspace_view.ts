@@ -6,7 +6,8 @@
  * miniature switches to its workspace; dragging a window onto another miniature
  * moves the window there, and Lattice tiles it. Dropping it on the trash zone
  * that appears during a drag closes it, and so does a right-click unless the
- * user turned that off. Ctrl+click selects several windows; dragging one of them
+ * user turned that off. Dropping it between two miniatures inserts a new
+ * workspace there for it. Ctrl+click selects several windows; dragging one of them
  * to the trash zone, or pressing Delete or Backspace in the sliding column,
  * closes them all.
  *
@@ -32,6 +33,10 @@ const SLIDE_TIME = 200; // ms
 const SPACING = 12;
 const MINIATURE_RADIUS = 8;
 const TRASH_HEIGHT = 64;
+const GAP_REACH = 12; // How far a gap's drop zone reaches into the miniatures beside it
+const GAP_OPEN = 24; // How much a gap opens while a window is dragged over it
+const MARKER_HEIGHT = 4;
+const OPEN_TIME = 150; // ms
 const SELECTION_OPACITY = 110; // Of the accent-coloured layer over a selected window, out of 255
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
 
@@ -83,6 +88,34 @@ function corner_mask(width: number, height: number): St.DrawingArea {
     return mask;
 }
 
+interface Column {
+    minis: St.Widget[];
+    gaps: St.Widget[]; // gaps[i] lies between minis[i] and minis[i + 1]
+    open: number; // The open gap, -1 for none
+}
+
+/**
+ * Opens gap `index` of a column, or closes all with -1: the miniatures and gaps
+ * below it slide down, and the gap grows and shows its marker.
+ */
+function open_gap(column: Column, index: number) {
+    column.open = index;
+    const ease = (actor: Clutter.Actor, below: boolean) => (actor as any).ease({
+        translation_y: index >= 0 && below ? GAP_OPEN : 0,
+        duration: OPEN_TIME,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    });
+    column.minis.forEach((mini, i) => ease(mini, i > index));
+    column.gaps.forEach((gap, i) => {
+        ease(gap, i > index);
+        const open = i === index;
+        gap.height = SPACING + 2 * GAP_REACH + (open ? GAP_OPEN : 0);
+        const marker = gap.get_first_child()!;
+        marker.opacity = open ? 255 : 0;
+        marker.y = GAP_REACH + Math.round((SPACING + (open ? GAP_OPEN : 0) - MARKER_HEIGHT) / 2);
+    });
+}
+
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
 export class WorkspaceView {
     private ext: Ext;
@@ -96,6 +129,7 @@ export class WorkspaceView {
     private dragging = false;
     private update_after_drag = false;
     private trash: St.Widget[] = []; // The trash zones, shown only during a drag
+    private columns: Column[] = []; // Miniatures and the drop zones between them, per column
     private selected = new Set<Meta.Window>(); // Windows selected with Ctrl+click
 
     /** Highlights a trash zone while a window is dragged over it. */
@@ -104,6 +138,10 @@ export class WorkspaceView {
             for (const zone of this.trash) {
                 if (zone.contains(event.targetActor)) zone.add_style_pseudo_class('drop');
                 else zone.remove_style_pseudo_class('drop');
+            }
+            for (const column of this.columns) {
+                const hovered = column.gaps.findIndex((gap) => gap.contains(event.targetActor));
+                if (hovered !== column.open) open_gap(column, hovered);
             }
             return DND.DragMotionResult.CONTINUE;
         },
@@ -281,6 +319,7 @@ export class WorkspaceView {
 
         this.untrack();
         this.trash = [];
+        this.columns = [];
 
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor || (!this.overlay && !this.sidebar)) return;
@@ -319,21 +358,62 @@ export class WorkspaceView {
 
     /**
      * Stacks one miniature per workspace in `parent`, shrinking them when they do
-     * not all fit in `height`, and puts the hidden trash zone at the bottom.
+     * not all fit in `height`. The drop zones between them and the trash zone at
+     * the bottom stay hidden until a drag starts.
      */
     private fill_column(parent: St.Widget, width: number, height: number, clicked: (index: number) => void) {
         const area = wom.get_active_workspace().get_work_area_for_monitor(Main.layoutManager.primaryMonitor!.index);
         const n = wom.get_n_workspaces();
-        const fit = ((height - TRASH_HEIGHT - SPACING) / n - SPACING) * area.width / area.height;
+        // Leaves room for the trash zone and for one gap to open.
+        const fit = ((height - TRASH_HEIGHT - GAP_OPEN - SPACING) / n - SPACING) * area.width / area.height;
         const w = Math.round(Math.min(width, fit));
+        const x = SPACING + Math.round((width - w) / 2);
+        const column: Column = { minis: [], gaps: [], open: -1 };
 
         let y = SPACING;
         for (let i = 0; i < n; i++) {
             const actor = this.miniature(i, w, () => clicked(i));
-            actor.set_position(SPACING + Math.round((width - w) / 2), y);
+            actor.set_position(x, y);
             parent.add_child(actor);
+            column.minis.push(actor);
             y += actor.height + SPACING;
         }
+
+        // Added after the miniatures, so the zones lie above their edges. With a
+        // fixed number of workspaces, none can be inserted.
+        const gaps = this.ext.settings.dynamic_workspaces() ? n - 1 : 0;
+        for (let i = 0; i < gaps; i++) {
+            const mini = column.minis[i];
+            const gap = new St.Widget({
+                reactive: true,
+                visible: false,
+                x,
+                y: mini.y + mini.height - GAP_REACH,
+                width: w,
+                height: SPACING + 2 * GAP_REACH,
+            });
+            gap.add_child(new St.Widget({
+                style_class: 'lattice-insert-marker',
+                opacity: 0,
+                y: GAP_REACH + Math.round((SPACING - MARKER_HEIGHT) / 2),
+                width: w,
+                height: MARKER_HEIGHT,
+            }));
+            (gap as any)._delegate = {
+                handleDragOver: (source: any) => source?.meta_window
+                    ? DND.DragMotionResult.MOVE_DROP
+                    : DND.DragMotionResult.CONTINUE,
+                acceptDrop: (source: any) => {
+                    const meta: Meta.Window | undefined = source?.meta_window;
+                    if (!meta || meta.is_on_all_workspaces()) return false;
+                    this.move_to_new_workspace(meta, i + 1);
+                    return true;
+                },
+            };
+            parent.add_child(gap);
+            column.gaps.push(gap);
+        }
+        this.columns.push(column);
 
         const trash = new St.Bin({
             style_class: 'lattice-trash',
@@ -460,6 +540,7 @@ export class WorkspaceView {
         draggable.connect('drag-begin', () => {
             this.dragging = true;
             for (const zone of this.trash) zone.show();
+            for (const column of this.columns) for (const gap of column.gaps) gap.show();
             DND.addDragMonitor(this.drag_monitor);
         });
         // Also emitted after a cancelled drag, once the window has slid back.
@@ -469,6 +550,10 @@ export class WorkspaceView {
             for (const zone of this.trash) {
                 zone.hide();
                 zone.remove_style_pseudo_class('drop');
+            }
+            for (const column of this.columns) {
+                open_gap(column, -1);
+                for (const gap of column.gaps) gap.hide();
             }
             if (this.update_after_drag) {
                 this.update_after_drag = false;
@@ -524,6 +609,18 @@ export class WorkspaceView {
         this.selected.clear();
         for (const w of windows) w.delete(global.get_current_time());
         this.queue_update();
+    }
+
+    /**
+     * Inserts a new workspace at `index` and moves the window there. The user stays
+     * on the workspace they were on, which may now have a higher index.
+     */
+    private move_to_new_workspace(meta: Meta.Window, index: number) {
+        const active = wom.get_active_workspace_index();
+        this.ext.workspaces.insert_workspace(index);
+        meta.change_workspace_by_index(index, false);
+        if (active >= index) wom.get_workspace_by_index(active + 1)?.activate(global.get_current_time());
+        this.ext.workspaces.leave_if_empty(meta.get_window_type());
     }
 
     /** Minimizing does not restack, so it is watched per window. */

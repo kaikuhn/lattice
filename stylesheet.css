@@ -404,3 +404,8 @@
 .lattice-miniature-selected {
     background-color: -st-accent-color;
 }
+
+.lattice-insert-marker {
+    background-color: -st-accent-color;
+    border-radius: 2px;
+}
