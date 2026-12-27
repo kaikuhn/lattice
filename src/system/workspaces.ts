@@ -397,15 +397,7 @@ export class Workspaces {
                 }
             } else if (direction === Meta.MotionDirection.UP && ws.index() === 0) {
                 if (this.ext.settings.dynamic_workspaces()) {
-                    // Add a new workspace, to push everyone to free up the first one
-                    wom.append_new_workspace(false, Clutter.get_current_event_time());
-
-                    // Move everything one workspace down
-                    this.on_workspace_modify(
-                        () => true,
-                        (current) => current + 1,
-                        true,
-                    );
+                    this.insert_workspace(0);
 
                     neighbor = wom.get_workspace_by_index(0) as any;
 
@@ -436,6 +428,15 @@ export class Workspaces {
         }
 
         if (this.ext.auto_tiler) this.ext.restack();
+    }
+
+    /**
+     * Inserts an empty workspace at `index`: appends one and moves every window on
+     * `index` or later one workspace further, which keeps the tiling trees.
+     */
+    insert_workspace(index: number) {
+        wom.append_new_workspace(false, Clutter.get_current_event_time());
+        this.on_workspace_modify((current) => current >= index, (current) => current + 1, true);
     }
 
     /** After the user reordered workspaces, rebuilds all trees by turning auto-tiling off and on again. */
@@ -510,6 +511,15 @@ export class Workspaces {
                 (monitor) => this.ext.should_ignore_workspace(monitor),
                 (entity, workspace) => window_move(this.ext, entity, workspace),
             );
+
+            // Floating and other untiled windows are not in the trees.
+            if (change_workspace) {
+                for (const [entity, window] of this.ext.windows.iter()) {
+                    if (this.ext.auto_tiler.attached.contains(entity) || !window.actor_exists()) continue;
+                    const ws = window.workspace_id();
+                    if (condition(ws)) window_move(this.ext, entity, modify(ws));
+                }
+            }
 
             // Fix phantom apps in dash
             for (const window of this.ext.windows.values()) {
