@@ -32,7 +32,7 @@ const SLIDE_TIME = 200; // ms
 const SPACING = 12;
 const MINIATURE_RADIUS = 8;
 const TRASH_HEIGHT = 64;
-const SELECTION_BORDER = 3; // Width of the frame around a selected window, in pixels on screen
+const SELECTION_OPACITY = 110; // Of the accent-coloured layer over a selected window, out of 255
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
 
 const wom = (global as any).workspace_manager;
@@ -416,7 +416,7 @@ export class WorkspaceView {
             const real = w.get_compositor_private();
             if (!real) continue;
             desktop.add_child(this.window_clone(w, real, clicked));
-            if (this.selected.has(w)) desktop.add_child(this.selection_frame(w, scale));
+            if (this.selected.has(w)) desktop.add_child(this.selection_highlight(w, scale));
         }
 
         actor.add_child(corner_mask(actor.width, actor.height));
@@ -488,18 +488,21 @@ export class WorkspaceView {
             }
         });
         on_click(clone, () => {
-            if (this.ext.settings.miniature_right_click_close()) meta.delete(global.get_current_time());
+            if (this.ext.settings.miniature_right_click_close()) this.close_windows(meta);
         }, Clutter.BUTTON_SECONDARY);
         return clone;
     }
 
-    /** A frame in the accent colour around a selected window, following its frame rect. */
-    private selection_frame(meta: Meta.Window, scale: number): St.Widget {
+    /**
+     * A translucent accent-coloured layer over a selected window, following its frame
+     * rect. St cannot make a theme colour translucent in CSS, so the layer is.
+     */
+    private selection_highlight(meta: Meta.Window, scale: number): St.Widget {
         const frame = new St.Widget({
             style_class: 'lattice-miniature-selected',
-            // The miniature is scaled down, so the border is drawn wider to look the same on screen.
-            style: `border-width: ${Math.round(SELECTION_BORDER / scale)}px;`
-                + ` border-radius: ${Math.round(this.ext.settings.active_hint_border_radius() / scale)}px;`,
+            opacity: SELECTION_OPACITY,
+            // The miniature is scaled down, so the radius is enlarged to look the same on screen.
+            style: `border-radius: ${Math.round(this.ext.settings.active_hint_border_radius() / scale)}px;`,
         });
         const place = () => {
             const rect = meta.get_frame_rect();
@@ -512,12 +515,12 @@ export class WorkspaceView {
     }
 
     /**
-     * Closes the selected windows. A dragged window that is not selected is closed
-     * alone. Like the close button, this asks each app to close, so it may ask about
-     * unsaved work.
+     * Closes the selected windows. A dragged or right-clicked window that is not
+     * selected is closed alone. Like the close button, this asks each app to close,
+     * so it may ask about unsaved work.
      */
-    private close_windows(dragged?: Meta.Window) {
-        const windows = dragged && !this.selected.has(dragged) ? [dragged] : [...this.selected];
+    private close_windows(target?: Meta.Window) {
+        const windows = target && !this.selected.has(target) ? [target] : [...this.selected];
         this.selected.clear();
         for (const w of windows) w.delete(global.get_current_time());
         this.queue_update();

@@ -402,5 +402,5 @@
 }
 
 .lattice-miniature-selected {
-    border-color: -st-accent-color;
+    background-color: -st-accent-color;
 }
