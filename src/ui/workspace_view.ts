@@ -25,6 +25,7 @@ const OVERLAY_FRACTION = 0.15; // Width of the sliding column, of the monitor wi
 const SIDEBAR_FRACTION = 0.1; // Width of the permanent column, of the monitor width
 const SLIDE_TIME = 200; // ms
 const SPACING = 12;
+const MINIATURE_RADIUS = 8;
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
 
 const wom = (global as any).workspace_manager;
@@ -46,6 +47,31 @@ function on_click(actor: Clutter.Actor, callback: () => void) {
             return Clutter.EVENT_STOP;
         });
     }
+}
+
+/**
+ * Clutter clips children only to rectangles, so the window clones would show
+ * through the rounded corners of a miniature. This paints the four corners in
+ * the background colour of the column the miniature sits in.
+ */
+function corner_mask(width: number, height: number): St.DrawingArea {
+    const mask = new St.DrawingArea({ width, height });
+    mask.connect('repaint', () => {
+        const color = (mask.get_parent()!.get_parent() as St.Widget).get_theme_node().get_background_color();
+        const cr = mask.get_context();
+        const r = MINIATURE_RADIUS;
+        cr.setSourceRGBA(color.red / 255, color.green / 255, color.blue / 255, color.alpha / 255);
+        for (const [x, y, start] of [[r, r, Math.PI], [width - r, r, 1.5 * Math.PI],
+            [width - r, height - r, 0], [r, height - r, 0.5 * Math.PI]]) {
+            // The corner point outside the arc, then the quarter arc around (x, y).
+            cr.moveTo(x + r * Math.sign(Math.cos(start + Math.PI / 4)), y + r * Math.sign(Math.sin(start + Math.PI / 4)));
+            cr.arc(x, y, r, start, start + Math.PI / 2);
+            cr.closePath();
+            cr.fill();
+        }
+        cr.$dispose();
+    });
+    return mask;
 }
 
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
@@ -333,9 +359,12 @@ export class WorkspaceView {
             if (real) desktop.add_child(this.window_clone(w, real, clicked));
         }
 
+        actor.add_child(corner_mask(actor.width, actor.height));
+
         // Drawn above the windows, so the clones do not cover the frame.
         actor.add_child(new St.Widget({
             style_class: ws.active ? 'lattice-miniature-frame lattice-miniature-active' : 'lattice-miniature-frame',
+            style: `border-radius: ${MINIATURE_RADIUS}px;`,
             width: actor.width,
             height: actor.height,
         }));
