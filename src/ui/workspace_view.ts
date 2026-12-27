@@ -20,6 +20,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import type { Ext } from '../extension.js';
+import { later_add, later_remove } from '../utils/lib.js';
 
 const OVERLAY_FRACTION = 0.15; // Width of the sliding column, of the monitor width
 const SIDEBAR_FRACTION = 0.1; // Width of the permanent column, of the monitor width
@@ -123,7 +124,7 @@ export class WorkspaceView {
         Main.overview.disconnectObject(this);
         this.untrack();
         if (this.update_id) {
-            GLib.source_remove(this.update_id);
+            later_remove(this.update_id);
             this.update_id = 0;
         }
     }
@@ -232,7 +233,8 @@ export class WorkspaceView {
 
     private queue_update() {
         if (this.update_id || (!this.overlay && !this.sidebar)) return;
-        this.update_id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        // Before the next frame: an idle callback would wait until running window animations end.
+        this.update_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.update_id = 0;
             this.update();
             return GLib.SOURCE_REMOVE;
@@ -390,22 +392,23 @@ export class WorkspaceView {
         (clone as any)._delegate = { meta_window: meta };
 
         const draggable = DND.makeDraggable(clone, {
-            restoreOnSuccess: true,
+            // GNOME slides the window back to where it came from after a drop, which only
+            // delays the update; the miniatures are rebuilt with it in its new place instead.
+            restoreOnSuccess: false,
             dragActorMaxSize: DND_SIZE,
             dragActorOpacity: 200,
         });
         draggable.connect('drag-begin', () => {
             this.dragging = true;
         });
-        const drag_done = () => {
+        // Also emitted after a cancelled drag, once the window has slid back.
+        draggable.connect('drag-end', () => {
             this.dragging = false;
             if (this.update_after_drag) {
                 this.update_after_drag = false;
                 this.queue_update();
             }
-        };
-        draggable.connect('drag-cancelled', drag_done);
-        draggable.connect('drag-end', drag_done);
+        });
 
         on_click(clone, clicked);
         return clone;
