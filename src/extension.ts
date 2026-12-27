@@ -2580,21 +2580,15 @@ export class Ext extends Ecs.System<ExtEvent> {
                     grab_focus();
                 };
 
-                if ((actor as Clutter.Actor).mapped) {
+                // A window on a hidden workspace draws no frame until the workspace is shown,
+                // so tile it now; the overview then shows it in place. A size change once the
+                // client commits its real size reflows it like any tiled window.
+                if ((actor as Clutter.Actor).mapped || win.workspace_id() !== this.active_workspace()) {
                     tile();
                 } else {
-                    // A window draws no frame while it is hidden: on a workspace that is not shown,
-                    // or on any workspace while the overview is open. Tile it now, so the overview
-                    // shows it in place.
-                    const hidden = overview.visible || win.workspace_id() !== this.active_workspace();
-                    if (hidden) tile();
-
-                    // Mutter places a new window when it is first shown, which can override where
-                    // it was tiled while hidden; tile it again then.
                     const id = actor.connect('first-frame', () => {
+                        tile();
                         actor.disconnect(id);
-                        if (hidden) this.auto_tiler?.reflow(this, win.entity);
-                        else tile();
                     });
                 }
             } else {
