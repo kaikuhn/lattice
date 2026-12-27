@@ -246,6 +246,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     _indicator_updating: boolean = false;
 
     private _original_focus_change_on_pointer_rest: boolean | null = null;
+    /** The user's Mutter auto-maximize value while auto-tiling has it switched off. */
+    private _original_auto_maximize: boolean | null = null;
     private _startup_complete_id: number = 0;
     private _osk_paused_entity: Entity | null = null;
     /** True while a bulk re-tile rebuild is in progress; suppresses move animation. */
@@ -562,6 +564,8 @@ export class Ext extends Ecs.System<ExtEvent> {
             }
             this._original_focus_change_on_pointer_rest = null;
         }
+
+        this.restore_auto_maximize();
 
         for (const key of Object.keys(this._timeouts)) {
             const id = this._timeouts[key];
@@ -1964,6 +1968,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         // 1. Stop auto-tiling
         if (this.auto_tiler) {
             this.settings.set_edge_tiling(true);
+            this.restore_auto_maximize();
             this.auto_tiler.destroy(this);
             this.auto_tiler = null;
         }
@@ -2137,13 +2142,20 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    private restore_auto_maximize() {
+        if (this._original_auto_maximize === null) return;
+        this.settings.set_auto_maximize(this._original_auto_maximize);
+        this._original_auto_maximize = null;
+    }
+
     /**
      * Turns auto-tiling off: destroys the tree, gives windows back their floating
-     * size and re-enables GNOME's edge tiling. With `save_setting` the choice is
-     * stored as the new default.
+     * size, re-enables GNOME's edge tiling and restores Mutter's auto-maximize.
+     * With `save_setting` the choice is stored as the new default.
      */
     auto_tile_off(save_setting: boolean = true) {
         this.settings.set_edge_tiling(true);
+        this.restore_auto_maximize();
         this.borders.hide_all_borders();
 
         if (this.auto_tiler) {
@@ -2315,6 +2327,13 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this._ext_soft_disabled) return;
 
         this.settings.set_edge_tiling(false);
+
+        // Mutter maximizes nearly screen-sized new windows after a delay, which undoes
+        // their tiling. Apps that remember their tiled size open that large every time.
+        if (this._original_auto_maximize === null) {
+            this._original_auto_maximize = this.settings.auto_maximize();
+            this.settings.set_auto_maximize(false);
+        }
         this.borders.hide_all_borders();
 
         if (indicator) {
@@ -2570,6 +2589,8 @@ export class Ext extends Ecs.System<ExtEvent> {
                     });
                 }
             } else {
+                const wm_class = win.meta.get_wm_class();
+                win.recheck_float_on_title = wm_class !== null && this.conf.window_shall_float(wm_class, win.title());
                 grab_focus();
             }
         }

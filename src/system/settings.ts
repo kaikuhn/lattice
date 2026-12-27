@@ -266,6 +266,10 @@ export class ExtensionSettings {
         return this.mutter ? this.mutter.get_boolean('focus-change-on-pointer-rest') : false;
     }
 
+    auto_maximize(): boolean {
+        return this.mutter ? this.mutter.get_boolean('auto-maximize') : false;
+    }
+
 
     log_level(): number {
         return this.ext.get_uint(LOG_LEVEL);
@@ -467,6 +471,10 @@ export class ExtensionSettings {
 
     set_focus_change_on_pointer_rest(enable: boolean) {
         this.mutter?.set_boolean('focus-change-on-pointer-rest', enable);
+    }
+
+    set_auto_maximize(enable: boolean) {
+        this.mutter?.set_boolean('auto-maximize', enable);
     }
 
 
