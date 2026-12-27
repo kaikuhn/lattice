@@ -1,9 +1,18 @@
+/**
+ * Optional transparent top panel, done by loading a generated stylesheet
+ * into the shell theme.
+ */
+
 import St from 'gi://St';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
 import * as log from '../utils/log.js';
 
+/**
+ * Loads and unloads the panel transparency stylesheet. The stylesheet is a
+ * temporary file in `/tmp` that is deleted on disable.
+ */
 export class PanelTransparencyManager {
     private _file: Gio.File | null = null;
     private _opacity: number;            // 0 = fully transparent, 100 = opaque
@@ -12,6 +21,7 @@ export class PanelTransparencyManager {
         this._opacity = Math.max(0, Math.min(100, opacity));
     }
 
+    /** Writes the stylesheet for the current opacity and loads it. No-op if already enabled. */
     enable(): void {
         if (this._file) return;   // already enabled
 
@@ -53,6 +63,7 @@ export class PanelTransparencyManager {
         }
     }
 
+    /** Unloads the stylesheet and deletes its file. */
     disable(): void {
         if (!this._file) return;
 
@@ -80,6 +91,7 @@ export class PanelTransparencyManager {
         log.info('PanelTransparencyManager: panel CSS removed');
     }
 
+    /** True while the stylesheet is loaded. */
     get isEnabled(): boolean {
         return this._file !== null;
     }
@@ -92,6 +104,7 @@ export class PanelTransparencyManager {
 
     // ── Private ────────────────────────────────────────────────────────────
 
+    /** Reloads the stylesheet after the opacity changed. */
     private _refresh(): void {
         if (this._file) {
             this.disable();
@@ -99,6 +112,7 @@ export class PanelTransparencyManager {
         }
     }
 
+    /** CSS for the panel with the current opacity; text stays light so it remains readable. */
     private _buildCss(): string {
         const alpha = (this._opacity / 100).toFixed(2);
 

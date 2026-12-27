@@ -1,3 +1,5 @@
+/** Makes the overview show tiled windows in the same arrangement as on the desktop. */
+
 // WorkspaceLayout is in workspace.js. Imported statically (it is always loaded as part of
 // the overview) so enable()/disable() can run synchronously with no import race to guard against.
 import { WorkspaceLayout } from 'resource:///org/gnome/shell/ui/workspace.js';
@@ -17,6 +19,11 @@ export class OverviewLayoutManager {
         this._ext = ext;
     }
 
+    /**
+     * Patches `WorkspaceLayout._updateWindowPositions`. GNOME's layout runs
+     * first; then each tiled window preview is moved to the position of its
+     * window on the monitor, scaled to the workspace card.
+     */
     enable(): void {
         try {
             if (!WorkspaceLayout) return;
@@ -93,6 +100,7 @@ export class OverviewLayoutManager {
     }
 
 
+    /** Restores the original `_updateWindowPositions`. */
     disable(): void {
         if (this._origUpdateWindowPositions) {
             (WorkspaceLayout.prototype as any)._updateWindowPositions = this._origUpdateWindowPositions;

@@ -1,3 +1,12 @@
+/**
+ * Optionally shows windows that have the skip-taskbar hint in the overview,
+ * the workspace thumbnails and the window switcher.
+ *
+ * This patches methods of GNOME Shell classes; the originals are saved and
+ * restored by `hide_skip_taskbar_windows()`. Some windows stay hidden, see
+ * `Config.skiptaskbar_shall_hide`.
+ */
+
 import * as log from '../utils/log.js';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';

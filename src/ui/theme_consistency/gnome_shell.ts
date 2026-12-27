@@ -1,3 +1,5 @@
+/** CSS for GNOME Shell elements, loaded by `ThemeConsistencyManager`. */
+
 export const gnomeShellCss = `/* ── Quick Settings Panel ── */
 .quick-settings-system-item,
 .quick-settings {

@@ -113,7 +113,8 @@ function register_parents(forest: any, attached: any, fork_entity: Entity, fork:
  * - `COLUMNS`/`STACKED`: one window per column/row, all the same size.
  * - `SPIRAL`: each step splits the remaining area in half, alternating direction.
  * - `GRID`: hand-made layouts for 3 to 6 windows. With more than 6 windows
- *   only the first 6 are placed.
+ *   only the first 6 are placed; the panel menu only enables presets for
+ *   2 to 6 windows.
  */
 function build_topology(
     forest: any,

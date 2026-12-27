@@ -1,3 +1,11 @@
+/**
+ * Writes and removes the GTK part of theme consistency.
+ *
+ * The CSS is placed between marker comments in `~/.config/gtk-3.0/gtk.css`
+ * and `~/.config/gtk-4.0/gtk.css`, so it can be removed again without
+ * touching the user's own CSS.
+ */
+
 import GLib from 'gi://GLib';
 import * as log from '../../utils/log.js';
 import * as utils from '../../utils/utils.js';

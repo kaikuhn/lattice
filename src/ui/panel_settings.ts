@@ -1,3 +1,9 @@
+/**
+ * Panel UI of the extension: the top bar menu button (`Indicator`), the
+ * workspace bar (`WorkspaceNumberIndicator`) and the Quick Settings toggle.
+ * The small functions in the middle build the individual menu rows.
+ */
+
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -24,6 +30,14 @@ import { apply_preset, PresetType } from '../engine/presets.js';
 
 
 
+/**
+ * Top bar button with the extension menu.
+ *
+ * A left click toggles auto-tiling, or re-enables the extension if it is
+ * soft-disabled. The menu holds the workspace tiling toggle, layout presets,
+ * the active hint toggle, numeric entries for gaps and border radius, links to
+ * the settings and floating exceptions, and the enable toggle.
+ */
 export class Indicator {
     button: any;
     private ext: Ext;
@@ -149,6 +163,11 @@ export class Indicator {
 
     }
 
+    /**
+     * Syncs the menu and the panel icon with the active workspace: the tiling
+     * toggle, the panel icon, and whether the preset buttons are usable (only with
+     * 2 to 6 tiled windows).
+     */
     update_workspace_tiling_state() {
         const ext = this.ext;
         if (!this.button || !this.button.visible || !this.button.get_stage()) {
@@ -235,6 +254,10 @@ function floating_window_exceptions(ext: Ext, menu: any): any {
 
 
 
+/**
+ * A row with -/+ buttons around a numeric value, clamped to min/max, with an
+ * optional reset button.
+ */
 function number_entry(
     label_text: string,
     options: { value: number; min: number; max: number; reset_value?: number },
@@ -310,6 +333,7 @@ function number_entry(
 }
 
 
+/** A switch row, optionally with an icon that changes between on and off. */
 function toggle(
     desc: string,
     active: boolean,
@@ -349,6 +373,7 @@ function toggle(
     return item;
 }
 
+/** Switch that soft-enables or soft-disables the whole extension. */
 function tiled(ext: Ext): any {
     // Extension is "on" when it is NOT soft-disabled
     const isOn = !ext._ext_soft_disabled;
@@ -368,6 +393,7 @@ function tiled(ext: Ext): any {
     );
 }
 
+/** Switch that turns tiling on or off for the active workspace only. */
 function workspace_tiled(ext: Ext): any {
     return toggle(
         _('Tile This Workspace'),
@@ -381,6 +407,7 @@ function workspace_tiled(ext: Ext): any {
     );
 }
 
+/** Buttons that apply a layout preset to the active workspace and monitor. */
 function presets_row(ext: Ext): any {
     const item = new PopupBaseMenuItem({ reactive: false });
 
@@ -439,6 +466,10 @@ function toRoman(num: number): string {
     return result || String(num);
 }
 
+/**
+ * Sticky and skip-taskbar windows do not count, since they appear on every
+ * workspace or are not meant to be listed.
+ */
 function isWorkspaceOccupied(ws: any): boolean {
     if (!ws) return false;
     for (const win of ws.list_windows()) {
@@ -449,6 +480,14 @@ function isWorkspaceOccupied(ws: any): boolean {
     return false;
 }
 
+/**
+ * Bar of workspace buttons in the top panel, with an optional overview button.
+ *
+ * Styles: `index` shows "current / total", `dots` shows one dot per workspace,
+ * the others show one labelled button per workspace (numbers, Roman numerals or
+ * custom labels). Workspace list changes and most style settings trigger a full rebuild;
+ * the active workspace, new windows and restacking only trigger `_update`.
+ */
 export class WorkspaceNumberIndicator {
     readonly button: any; // PanelMenu.Button (required for addToStatusArea)
 
@@ -519,6 +558,7 @@ export class WorkspaceNumberIndicator {
         this._rebuild();
     }
 
+    /** Scrolling switches to the next or previous workspace, at most every 180 ms. */
     private _onScroll(event: any): boolean {
         if (!this._ext.settings.workspace_indicator_scroll()) {
             return Clutter.EVENT_PROPAGATE;
@@ -624,6 +664,7 @@ export class WorkspaceNumberIndicator {
         ].join('|');
     }
 
+    /** Destroys and recreates all workspace buttons from the current settings. */
     private _rebuild(): void {
         for (const btn of this._wsBtns) {
             this._box.remove_child(btn);
@@ -778,6 +819,10 @@ export class WorkspaceNumberIndicator {
         }
     }
 
+    /**
+     * Restyles the existing buttons in place. Falls back to `_rebuild` whenever the
+     * set of buttons itself would change.
+     */
     private _update(): void {
         const style: string = this._ext.settings.workspace_indicator_style();
 
@@ -913,6 +958,10 @@ export class WorkspaceNumberIndicator {
     }
 }
 
+/**
+ * Quick Settings tile that soft-enables or soft-disables the extension. Its menu
+ * offers the workspace tiling toggle, the active hint toggle and the settings.
+ */
 export const QuickSettingsToggle = GObject.registerClass(
 class QuickSettingsToggle extends QuickMenuToggle {
     constructor(ext: Ext) {
@@ -951,6 +1000,10 @@ class QuickSettingsToggle extends QuickMenuToggle {
     }
 }) as unknown as { new (ext: Ext): QuickMenuToggle & { updateIcon(gicon: any): void } };
 
+/**
+ * Holds the Quick Settings tile and the small status icon next to it. The icon
+ * is only visible while the tile is checked.
+ */
 export const QuickSettingsIndicator = GObject.registerClass(
 class QuickSettingsIndicator extends SystemIndicator {
     quickSettingsItems: any[];

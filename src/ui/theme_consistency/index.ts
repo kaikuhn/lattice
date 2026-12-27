@@ -1,3 +1,8 @@
+/**
+ * Optional shell styling that gives GNOME Shell menus and panels a consistent
+ * look with rounded corners.
+ */
+
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
@@ -10,6 +15,7 @@ export class ThemeConsistencyManager {
     private _file: Gio.File | null = null;
     private _currentStyle: 'rounded' | 'sharp' = 'rounded';
 
+    /** Writes the shell stylesheet to a temporary file and loads it. Reloads if the style changed. */
     enable(style: 'rounded' | 'sharp' = 'rounded'): void {
         if (this._file && this._currentStyle === style) return;
 
@@ -54,6 +60,7 @@ export class ThemeConsistencyManager {
         }
     }
 
+    /** Unloads the stylesheet and deletes its file. */
     disable(): void {
         if (!this._file) return;
 
@@ -80,10 +87,12 @@ export class ThemeConsistencyManager {
         this._file = null;
     }
 
+    /** True while the stylesheet is loaded. */
     get isEnabled(): boolean {
         return this._file !== null;
     }
 
+    /** Switches the style if the stylesheet is loaded. */
     updateStyle(style: 'rounded' | 'sharp'): void {
         if (this.isEnabled) {
             this.enable(style);

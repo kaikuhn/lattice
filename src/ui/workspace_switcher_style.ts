@@ -1,3 +1,9 @@
+/**
+ * Optional restyling of the workspace thumbnails in the overview (GNOME 50+):
+ * a centered strip of thumbnails with the accent color, scaled so all
+ * workspaces fit on screen.
+ */
+
 import St from 'gi://St';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -10,7 +16,7 @@ import * as log from '../utils/log.js';
 
 // ── Version gate ─────────────────────────────────────────────────────────────
 
-/** Returns true when running on GNOME Shell 48 or newer (horizontal overview). */
+/** Returns true when running on GNOME Shell 50 or newer (horizontal overview). */
 export function isGnome50(): boolean {
     const major = parseInt(PACKAGE_VERSION.split('.')[0], 10);
     return major >= 50;
@@ -87,6 +93,10 @@ function buildCss(accentColor: string): string {
 
 // ── WorkspaceSwitcherStyle ────────────────────────────────────────────────────
 
+/**
+ * Loads the thumbnail stylesheet and adjusts the thumbnail scale. Owned by
+ * `Ext` as `ext.workspace_switcher_style_handler`.
+ */
 export class WorkspaceSwitcherStyle {
     private _file: Gio.File | null = null;
     private _accentColor: string;
@@ -159,6 +169,7 @@ export class WorkspaceSwitcherStyle {
 
 
 
+    /** Reloads the stylesheet after the accent color changed. */
     private _refresh(): void {
         if (this._file) {
             this.disable();
@@ -171,6 +182,7 @@ export class WorkspaceSwitcherStyle {
         return this._file !== null;
     }
 
+    /** Finds the overview's thumbnails box; its location differs between GNOME versions. */
     private _getThumbnailsBox(): any {
         const ov = (Main as any).overview;
 
@@ -188,6 +200,10 @@ export class WorkspaceSwitcherStyle {
         return box;
     }
 
+    /**
+     * Thumbnail scale: 15% of the monitor height, or smaller if that would not
+     * fit all workspaces side by side on the primary monitor.
+     */
     private _getPreferredScale(): number {
         const monitor = (Main as any).layoutManager.primaryMonitor;
         const availWidth = monitor.width - 64; // Account for safe margins
@@ -266,6 +282,7 @@ export class WorkspaceSwitcherStyle {
         this._origMaxThumbnailScale = null;
     }
 
+    /** Finds the overview's workspaces display; unused at the moment. */
     private _getWorkspacesDisplay(): any {
         return (Main as any).overview?._controls?._workspacesDisplay ||
             (Main as any).overview?._overview?._controls?._workspacesDisplay ||
@@ -273,6 +290,7 @@ export class WorkspaceSwitcherStyle {
     }
 
 
+    /** Rescales the thumbnails when workspaces are added or removed and when the overview opens. */
     private _setupAutoScroll(): void {
         const workspace_manager = (global as any).workspace_manager;
 
@@ -293,6 +311,7 @@ export class WorkspaceSwitcherStyle {
 
 
 
+    /** Disconnects the signals connected by `_setupAutoScroll`. */
     private _teardownSignals(): void {
         this._teardownAutoScroll();
     }

@@ -1,3 +1,6 @@
+/** GTK CSS for the given corner style. */
+/** CSS for GTK applications, written into the user's `gtk.css` files by `apply.ts`. */
+
 export function getGtkCss(style: 'rounded' | 'sharp'): string {
     const radius = style === 'rounded' ? '10px' : '0';
 
