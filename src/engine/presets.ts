@@ -1,3 +1,8 @@
+/**
+ * Layout presets from the panel menu: rebuild the tree of one workspace in a
+ * fixed shape (columns, rows, grid or spiral).
+ */
+
 import type { Ext } from '../extension.js';
 import type { Entity } from '../core/ecs.js';
 import { Fork } from './fork.js';
@@ -5,6 +10,7 @@ import * as Node from './node.js';
 import { Rectangle } from '../utils/rectangle.js';
 import * as Lib from '../utils/lib.js';
 
+/** Available layout presets. `STACKED` means windows on top of each other, not a tab stack. */
 export enum PresetType {
     COLUMNS = 'columns',
     STACKED = 'stacked',
@@ -12,6 +18,13 @@ export enum PresetType {
     SPIRAL = 'spiral',
 }
 
+/**
+ * Replaces the tree of `workspace` with the layout `preset`, on `monitor`.
+ *
+ * Windows are ordered left to right (then top to bottom) by their current
+ * position, detached, and re-attached in the new shape. Does nothing with
+ * fewer than two tiled windows.
+ */
 export function apply_preset(ext: Ext, preset: PresetType, workspace: number, monitor: number) {
     if (!ext.auto_tiler) return;
 
@@ -62,6 +75,10 @@ export function apply_preset(ext: Ext, preset: PresetType, workspace: number, mo
     }
 }
 
+/**
+ * Records the parent of every fork and window below `fork`, since
+ * `build_topology` only creates the forks.
+ */
 function register_parents(forest: any, attached: any, fork_entity: Entity, fork: Fork) {
     // Left branch
     if (fork.left.inner.kind === 1) {
@@ -90,6 +107,14 @@ function register_parents(forest: any, attached: any, fork_entity: Entity, fork:
     }
 }
 
+/**
+ * Recursively creates the forks for `preset`.
+ *
+ * - `COLUMNS`/`STACKED`: one window per column/row, all the same size.
+ * - `SPIRAL`: each step splits the remaining area in half, alternating direction.
+ * - `GRID`: hand-made layouts for 3 to 6 windows. With more than 6 windows
+ *   only the first 6 are placed.
+ */
 function build_topology(
     forest: any,
     preset: PresetType,

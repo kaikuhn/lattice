@@ -1,3 +1,12 @@
+/**
+ * Rebuilds tiling trees from the current window positions.
+ *
+ * When auto-tiling is turned on, windows are already somewhere on screen. To
+ * keep that arrangement, the windows of each monitor and workspace are split
+ * into groups that do not overlap (binary space partitioning), and a fork is
+ * created for each split.
+ */
+
 import * as lib from '../utils/lib.js';
 import * as log from '../utils/log.js';
 import * as node from './node.js';
@@ -11,7 +20,7 @@ import type { ShellWindow } from '../window/window.js';
 
 const { Stack } = stack;
 
-/** Reconstruct a tiling layout for all windows on a single [monitor, workspace] using BSP tree inspection. */
+/** Reconstruct a tiling layout for all windows on a single [monitor, workspace] using BSP tree inspection. Windows that all share the same rectangle become one stack. */
 export function reconstruct_workspace(
     tiler: AutoTiler,
     ext: Ext,
@@ -79,6 +88,7 @@ export function reconstruct_workspace(
     }
 }
 
+/** Creates the tab bar of a reconstructed stack, placed over the area of its first window. */
 function populate_stack_tabs(
     tiler: AutoTiler,
     ext: Ext,
@@ -89,6 +99,15 @@ function populate_stack_tabs(
     tiler.update_stack(ext, inner);
 }
 
+/**
+ * Builds the subtree for `windows` within `area` and returns its root node.
+ *
+ * Windows with the same rectangle (within 5 logical pixels) become a stack.
+ * Otherwise the windows are sorted by their centers and the first left/right
+ * split without overlap is used, then the first top/bottom split. If there is
+ * no clean split, the windows are tiled one by one instead and `null` is
+ * returned.
+ */
 function subtree(
     ext: Ext,
     tiler: AutoTiler,
@@ -217,6 +236,7 @@ function subtree(
     return null;
 }
 
+/** Records `fork_entity` as the parent of each child node. */
 function link_children(
     ext: Ext,
     tiler: AutoTiler,

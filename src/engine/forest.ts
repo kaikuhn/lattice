@@ -1,3 +1,11 @@
+/**
+ * The tiling trees: one tree of forks per monitor and workspace.
+ *
+ * Laying out windows is a two-step process. `measure` walks a tree and records
+ * the target rectangle of every window in `requested`. `arrange` then moves
+ * the windows there. Windows that are already in place are skipped.
+ */
+
 import * as arena from '../core/arena.js';
 import * as Ecs from '../core/ecs.js';
 import * as Lib from '../utils/lib.js';
@@ -22,20 +30,27 @@ const { Movement } = movement;
 
 const { DOWN, UP, LEFT, RIGHT } = Movement;
 
+/**
+ * Place a new window by mouse drop: the orientation of the new split, and
+ * whether the new window goes first (`swap`).
+ */
 export interface MoveByCursor {
     orientation: Lib.Orientation;
     swap: boolean;
     replace?: boolean;
 }
 
+/** Place a new window on the side of the split closest to where it came from. */
 export interface MoveByKeyboard {
     src: Rectangular;
 }
 
+/** Default placement for new windows; the value is not read. */
 export interface MoveByAuto {
     auto: number;
 }
 
+/** How `attach_window` decides where in the new split a window goes. */
 export type MoveBy = MoveByCursor | MoveByKeyboard | MoveByAuto;
 
 /** A request to move a window into a new location. */
@@ -86,6 +101,7 @@ export class Forest extends Ecs.World {
         super();
     }
 
+    /** Computes target areas for every window below `fork` and stores them in `requested`. */
     measure(ext: Ext, fork: Fork.Fork, area: Rectangle) {
         fork.measure(this, ext, area, this.on_record());
     }
@@ -179,6 +195,12 @@ export class Forest extends Ecs.World {
         }
     }
 
+    /**
+     * Attaches `window` directly to `fork`, on the left or right side. If the
+     * fork is already full, its current content is moved into a new sub-fork on
+     * the other side. Used to put a window back where it was after it was
+     * unmaximized.
+     */
     attach_fork(ext: Ext, fork: Fork.Fork, window: Entity, is_left: boolean) {
         const node = Node.Node.window(window);
 
@@ -222,6 +244,10 @@ export class Forest extends Ecs.World {
         this.on_attach(fork.entity, window);
     }
 
+    /**
+     * Adds `new_entity` as a tab to an existing stack, at the end or the start
+     * depending on `stack_from_left`.
+     */
     attach_stack(
         ext: Ext,
         stack: Node.NodeStack,
@@ -724,6 +750,10 @@ export class Forest extends Ecs.World {
         return parent;
     }
 
+    /**
+     * Replaces the fork `child` in its parent with the node `reassign`, then
+     * deletes `child`. Used when a fork is left with only one branch.
+     */
     reassign_to_parent(child: Fork.Fork, reassign: Node.Node) {
         const p = this.parents.get(child.entity);
         if (p) {
@@ -937,6 +967,11 @@ export class Forest extends Ecs.World {
         }
     }
 
+    /**
+     * Reports the new parent of the attached windows through `assoc` and returns
+     * the fork that was attached to. If a new sub-fork was created (`result`),
+     * both windows now belong to it.
+     */
     private _attach(
         onto_entity: Entity,
         new_entity: Entity,
@@ -955,6 +990,7 @@ export class Forest extends Ecs.World {
         return [entity, fork];
     }
 
+    /** Debug representation of one branch, used by `display_fork`. */
     private display_branch(ext: Ext, branch: Node.Node, scope: number): string {
         switch (branch.inner.kind) {
             case 1:
@@ -977,6 +1013,7 @@ export class Forest extends Ecs.World {
         }
     }
 
+    /** Debug representation of a fork and everything below it, indented by `scope`. */
     display_fork(ext: Ext, entity: Entity, fork: Fork.Fork, scope: number): string {
         let fmt = `Fork(${entity}) [${fork.area ? fork.area.array : 'unknown'}]: {\n`;
 
@@ -993,6 +1030,14 @@ export class Forest extends Ecs.World {
     }
 }
 
+/**
+ * Moves one window to its computed position.
+ *
+ * Windows that are being destroyed or dragged by the user are left alone. A
+ * new window may not have a compositor actor yet; then the move is retried
+ * before the next redraws, up to 10 times. Size signals are blocked during
+ * the move so it does not trigger another re-tile.
+ */
 function move_window(ext: Ext, window: ShellWindow, rect: Rectangle, on_complete: () => void, retries = 0) {
     if (window.destroying) return;
 

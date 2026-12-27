@@ -1,3 +1,12 @@
+/**
+ * A fork is one split in the tiling tree: it divides its area between a left
+ * and a right branch, either side by side (horizontal) or on top of each
+ * other (vertical).
+ *
+ * A fork with only a left branch fills its whole area. A toplevel fork is the
+ * root of the tree for one monitor and workspace.
+ */
+
 import type { Forest } from './forest.js';
 import type { Entity } from '../core/ecs.js';
 import type { Ext } from '../extension.js';
@@ -10,6 +19,7 @@ import * as node from './node.js';
 import * as Rect from '../utils/rectangle.js';
 import { ShellWindow } from '../window/window.js';
 
+/** Index of the primary monitor. */
 export function get_primary_monitor_index(): number {
     return (global as any).display.get_primary_monitor();
 }
@@ -19,7 +29,7 @@ const YPOS = 1;
 const WIDTH = 2;
 const HEIGHT = 3;
 
-/** A tiling fork contains two children nodes. These nodes may either be windows, or sub-forks. */
+/** A tiling fork contains two children nodes. These nodes may either be windows, stacks or sub-forks. `length_left` is the size of the left branch in pixels along the split direction. */
 export class Fork {
     left: Node;
     right: Node | null;
@@ -90,10 +100,15 @@ export class Fork {
         return new Rect.Rectangle(area);
     }
 
+    /** Size of the fork across the split direction. */
     depth(): number {
         return this.is_horizontal() ? this.area.height : this.area.width;
     }
 
+    /**
+     * Returns the direct child branch that holds the window `entity`, also if it
+     * is inside a stack. Nested forks are not searched.
+     */
     find_branch(entity: Entity): Node | null {
         const locate = (branch: Node): Node | null => {
             switch (branch.inner.kind) {
@@ -125,11 +140,12 @@ export class Fork {
         return Lib.Orientation.HORIZONTAL == this.orientation;
     }
 
+    /** Size of the fork along the split direction. */
     length(): number {
         return this.is_horizontal() ? this.area.width : this.area.height;
     }
 
-    /** Replaces the association of a window in a fork with another */
+    /** Prepares replacing window `a` with window `b` in a direct branch. Returns a function that performs the change, or `null` if `a` is not a direct child. */
     replace_window(ext: Ext, a: ShellWindow, b: ShellWindow): null | (() => void) {
         let closure = null;
 
@@ -193,7 +209,7 @@ export class Fork {
         return this.area;
     }
 
-    /** Sets the ratio of this fork Ensures that the ratio is never smaller or larger than the constraints. */
+    /** Sets the size of the left branch. The value is clamped so that each side keeps at least 10% of the fork (and at least 32 px). */
     set_ratio(left_length: number): Fork {
         const fork_len = this.is_horizontal() ? this.area.width : this.area.height;
         const min_split = Math.max(32, Math.round(fork_len * 0.10));
@@ -210,7 +226,14 @@ export class Fork {
         return this;
     }
 
-    /** Calculates the future arrangement of windows in this fork */
+    /**
+     * Computes the target areas of all windows below this fork and reports
+     * them to `record`.
+     *
+     * The split keeps its ratio when the area changes. It snaps to the
+     * snap-to-grid size, except when it is close to the middle, where it is
+     * kept at exactly half.
+     */
     measure(tiler: Forest, ext: Ext, area: Rectangle, record: (win: Entity, parent: Entity, area: Rectangle) => void) {
         let ratio = null;
 
@@ -268,6 +291,11 @@ export class Fork {
         }
     }
 
+    /**
+     * Moves this toplevel fork, with all of its windows, to another monitor and
+     * workspace and re-tiles it in `area`. Size signals are blocked meanwhile so
+     * the moves do not trigger another re-tile.
+     */
     migrate(ext: Ext, forest: Forest, area: Rectangle, monitor: number, workspace: number) {
         if (ext.auto_tiler && this.is_toplevel) {
             const primary = get_primary_monitor_index() === monitor;
@@ -335,12 +363,14 @@ export class Fork {
         }
     }
 
+    /** Picks the orientation that splits along the longer side. */
     rebalance_orientation() {
         this.set_orientation(
             this.area.height > this.area.width ? Lib.Orientation.VERTICAL : Lib.Orientation.HORIZONTAL,
         );
     }
 
+    /** Sets the orientation and marks it changed, so the next `measure` converts the split ratio. */
     set_orientation(o: Lib.Orientation) {
         if (o !== this.orientation) {
             this.orientation = o;
@@ -357,7 +387,7 @@ export class Fork {
         }
     }
 
-    /** Toggles the orientation of this fork */
+    /** Toggles the orientation of this fork. Every second toggle also swaps the branches, so four toggles cycle through all four layouts. */
     toggle_orientation() {
         this.orientation =
             Lib.Orientation.HORIZONTAL === this.orientation ? Lib.Orientation.VERTICAL : Lib.Orientation.HORIZONTAL;

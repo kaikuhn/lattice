@@ -1,3 +1,14 @@
+/**
+ * Tab bar for stacked windows.
+ *
+ * All windows of a stack share one area. Only the active window is shown;
+ * the others are hidden. A row of tab buttons above the area shows every
+ * window's icon and title and switches between them.
+ *
+ * The tab bar is an actor in `global.window_group`, so it is drawn in the
+ * window stacking order and has to be restacked when windows are raised.
+ */
+
 import type { Entity } from '../core/ecs.js';
 import type { Ext } from '../extension.js';
 import type { ShellWindow } from '../window/window.js';
@@ -19,8 +30,10 @@ const INACTIVE_TAB = 'lattice-tab lattice-tab-inactive';
 const URGENT_TAB = 'lattice-tab lattice-tab-urgent';
 const INACTIVE_TAB_STYLE = '#9B8E8A';
 
+/** Height of the tab bar in logical pixels; multiply by `ext.dpi` for actual pixels. */
 export const TAB_HEIGHT: number = 38;
 
+/** One tab: the window it shows, its button in `Stack.buttons`, and the signals connected for it. */
 interface Tab {
     active: boolean;
     entity: Entity;
@@ -29,10 +42,12 @@ interface Tab {
     signals: Array<SignalID>;
 }
 
+/** Actors owned by a stack. */
 interface StackWidgets {
     tabs: St.Widget;
 }
 
+/** Creates the tab bar container; tabs share its width evenly. */
 function stack_widgets_new(): StackWidgets {
     const tabs = new St.BoxLayout({
         style_class: 'lattice-stack',
@@ -45,6 +60,7 @@ function stack_widgets_new(): StackWidgets {
     return { tabs };
 }
 
+/** Icon button used for the close button inside a tab. */
 const ContainerButton = GObject.registerClass(
     {
         Signals: { activate: {} },
@@ -60,6 +76,7 @@ const ContainerButton = GObject.registerClass(
     },
 );
 
+/** Tab button that shows a window's icon and title and has a close button. */
 interface TabButton extends St.Button {
     set_title: (title: string) => void;
 }
@@ -125,11 +142,13 @@ const TabButton = GObject.registerClass(
     },
 );
 
+/** Tab bar and visibility state of one stack. Created by `AutoTiler` and stored in `Forest.stacks`. */
 export class Stack {
     ext: Ext;
 
     widgets: null | StackWidgets = null;
 
+    /** True if the tab bar no longer exists or was finalized by GNOME Shell. */
     private is_disposed(): boolean {
         if (!this.widgets || !this.widgets.tabs) return true;
         try {
@@ -220,6 +239,7 @@ export class Stack {
         return c.entity;
     }
 
+    /** Activates the tab that was active before the current one. */
     activate_prev() {
         if (this.prev_active) {
             this.activate(this.prev_active);
@@ -315,6 +335,7 @@ export class Stack {
         this.active_reconnect(window);
     }
 
+    /** Moves the tab bar along when the active window is moved or resized. */
     private active_reconnect(window: Meta.Window) {
         // Attach this callback on both signals of the window
         const on_window_changed = () =>
@@ -345,10 +366,12 @@ export class Stack {
         this.active_signals = null;
     }
 
+    /** The `Meta.Window` of the active tab. */
     private active_meta(): Meta.Window | undefined {
         return this.ext.windows.get(this.active)?.meta;
     }
 
+    /** Colors the tab and keeps the color in sync with the hint color setting. */
     private bind_hint_events(tab: Tab) {
         const settings = this.ext.settings;
         const button = this.buttons.get(tab.button);
@@ -366,6 +389,7 @@ export class Stack {
         this.change_tab_color(tab);
     }
 
+    /** Colors the active tab with the hint color and the others in a neutral gray. */
     private change_tab_color(tab: Tab) {
         const settings = this.ext.settings;
         const button = this.buttons.get(tab.button);
@@ -455,6 +479,10 @@ export class Stack {
         }
     }
 
+    /**
+     * Runs `or`, unless the active window is being dragged. During a drag the
+     * tab bar is only kept below the window, so it does not jump around.
+     */
     private on_grab(or: () => void) {
         if (this.ext.grab_op !== null) {
             if (Ecs.entity_eq(this.ext.grab_op.entity, this.active)) {
@@ -501,11 +529,13 @@ export class Stack {
         }
     }
 
+    /** Removes the tab at position `idx`. */
     remove_by_pos(idx: number) {
         const c = this.tabs[idx];
         if (c) this.remove_tab_component(c, idx);
     }
 
+    /** Removes a tab's button and signals and updates the colors of the remaining tabs. */
     remove_tab_component(c: Tab, idx: number) {
         if (!this.widgets || this.is_disposed()) return;
 
@@ -549,6 +579,7 @@ export class Stack {
         return null;
     }
 
+    /** Lets the active tab show `window` instead of its current window. */
     replace(window: ShellWindow) {
         if (!this.widgets) return;
         const c = this.tabs[this.active_id],
@@ -609,6 +640,10 @@ export class Stack {
         }
     }
 
+    /**
+     * True if the stack belongs to the active workspace, or to a secondary
+     * monitor whose workspaces do not switch.
+     */
     permitted_to_show(workspace?: number): boolean {
         const active_workspace = workspace ?? (global as any).workspace_manager.get_active_workspace_index();
         const primary = get_primary_monitor_index();
@@ -617,6 +652,7 @@ export class Stack {
         return active_workspace === this.workspace || (only_primary && this.monitor != primary);
     }
 
+    /** Shows the active window and hides the others. With `permitted` false, all are hidden. */
     reset_visibility(permitted: boolean) {
         let idx = 0;
 
@@ -705,6 +741,10 @@ export class Stack {
         this.widgets.tabs.width = rect.width;
     }
 
+    /**
+     * Connects a tab to its window: clicking activates it, title changes update
+     * the label, and urgency is shown on unfocused tabs.
+     */
     private watch_signals(comp: number, button: number, window: ShellWindow) {
         const entity = window.entity;
         const widget = this.buttons.get(button);
@@ -758,16 +798,22 @@ export class Stack {
         ];
     }
 
+    /** Redraws the focus border after the active window moved. */
     private window_changed() {
         this.ext.borders.show_border_on_focused();
     }
 
+    /** Calls `func` with the window's actor; see `window_exec`. */
     private actor_exec(comp: number, entity: Entity, func: (window: Clutter.Actor) => void) {
         this.window_exec(comp, entity, (window) => {
             func(window.meta.get_compositor_private() as Clutter.Actor);
         });
     }
 
+    /**
+     * Calls `func` with the window of a tab. If the window is gone, the tab's
+     * signals are disconnected instead.
+     */
     private window_exec(comp: number, entity: Entity, func: (window: ShellWindow) => void) {
         const window = this.ext.windows.get(entity);
         if (window && window.actor_exists()) {
