@@ -69,7 +69,7 @@ import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import GObject from 'gi://GObject';
-// Mtk is available in GNOME 45+; all our supported versions (46-50) have it
+// Mtk is available since GNOME 45, so every supported version has it
 import Mtk from 'gi://Mtk';
 const { GlobalEvent, WindowEvent } = Events;
 
@@ -2593,7 +2593,7 @@ export class Ext extends Ecs.System<ExtEvent> {
      */
     cursor_status(): [Rectangle, number] {
         const cursor = cursor_rect();
-        // named-property Mtk.Rectangle safe on 48/49/50
+        // MtkRectangle is a plain struct (x, y, width, height) on every supported version, so named fields work
         const rect = new Mtk.Rectangle({ x: cursor.x, y: cursor.y, width: 1, height: 1 });
         let monitor = display.get_monitor_index_for_rect(rect);
         if (monitor < 0) monitor = this.active_monitor();
