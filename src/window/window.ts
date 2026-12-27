@@ -157,6 +157,8 @@ export class ShellWindow {
     grab: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
+    /** A move was skipped because the window was maximized on an inactive workspace. */
+    move_deferred: boolean = false;
     was_attached_to?: [Entity, boolean | number];
     destroying: boolean = false;
 
@@ -478,10 +480,13 @@ export class ShellWindow {
     /**
      * Queues a move to `rect`. The move runs from the event loop; `on_complete`
      * is called afterwards. The width is capped by the max-window-width setting.
-     * Maximized windows on other workspaces are not moved.
+     * Maximized windows on other workspaces are not moved, since unmaximizing
+     * them there crashed GNOME Shell 3.38 (Pop Shell #671); the window is
+     * re-tiled once its workspace becomes active.
      */
     move(ext: Ext, rect: Rectangle, on_complete?: () => void) {
         if (!this.same_workspace() && this.is_maximized()) {
+            this.move_deferred = true;
             return;
         }
 
