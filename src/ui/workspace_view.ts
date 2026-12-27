@@ -1,13 +1,14 @@
 /**
- * Lattice's own workspace miniatures. Each miniature shows one workspace of the
- * primary monitor with clones of its windows at their real positions, so it
- * always matches the tiled desktop, unlike GNOME's overview, which lays windows
- * out on its own. Clicking a miniature switches to its workspace; dragging a
- * window onto another miniature moves the window there, and Lattice tiles it.
+ * Lattice's own workspace miniatures. Each miniature shows the area one
+ * workspace of the primary monitor tiles in (its work area), with clones of its
+ * windows at their real positions, so it always matches the tiled desktop,
+ * unlike GNOME's overview, which lays windows out on its own. Clicking a
+ * miniature switches to its workspace; dragging a window onto another miniature
+ * moves the window there, and Lattice tiles it.
  *
- * The miniatures appear in a full-screen view toggled by a shortcut, and
- * optionally as a permanent column on the left of the desktop. That column
- * reserves its space (a strut), so tiled windows do not cover it.
+ * The miniatures slide in from the left edge over the desktop when a shortcut
+ * is pressed, and can be shown as a permanent column on the left instead. That
+ * column reserves its space (a strut), so tiled windows do not cover it.
  */
 
 import Clutter from 'gi://Clutter';
@@ -20,8 +21,9 @@ import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import type { Ext } from '../extension.js';
 
-const VIEW_COLUMN_FRACTION = 0.2; // Width of the miniature column in the full view, of the monitor width
+const OVERLAY_FRACTION = 0.15; // Width of the sliding column, of the monitor width
 const SIDEBAR_FRACTION = 0.1; // Width of the permanent column, of the monitor width
+const SLIDE_TIME = 200; // ms
 const SPACING = 12;
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
 
@@ -49,7 +51,9 @@ function on_click(actor: Clutter.Actor, callback: () => void) {
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
 export class WorkspaceView {
     private ext: Ext;
-    private view: St.Widget | null = null;
+    private view: St.Widget | null = null; // Covers the monitor while the sliding column is open, to catch clicks beside it
+    private overlay: St.Widget | null = null; // The sliding column
+    private closing: St.Widget | null = null; // The view while its column slides out
     private grab: any = null;
     private sidebar: St.Widget | null = null;
     private tracked: any[] = []; // Workspaces and windows whose signals trigger an update
@@ -68,7 +72,11 @@ export class WorkspaceView {
             'workspaces-reordered', () => this.queue_update(),
             this,
         );
-        (global as any).display.connectObject('restacked', () => this.queue_update(), this);
+        (global as any).display.connectObject(
+            'restacked', () => this.queue_update(),
+            'workareas-changed', () => this.queue_update(),
+            this,
+        );
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_update(), this);
         Main.overview.connectObject(
             'showing', () => this.sidebar_set_hidden(true),
@@ -80,7 +88,8 @@ export class WorkspaceView {
     }
 
     disable() {
-        this.close();
+        this.close(false);
+        this.closing?.get_children().forEach((child) => child.remove_all_transitions());
         this.set_sidebar(false);
         wom.disconnectObject(this);
         (global as any).display.disconnectObject(this);
@@ -103,16 +112,26 @@ export class WorkspaceView {
 
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor) return;
+        const panel = Main.layoutManager.panelBox.height;
 
-        this.view = new St.Widget({
-            style_class: 'lattice-workspace-view',
-            reactive: true,
-            x: monitor.x,
-            y: monitor.y,
-            width: monitor.width,
-            height: monitor.height,
-        });
+        this.view = new St.Widget({ reactive: true, x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height });
         Main.layoutManager.uiGroup.add_child(this.view);
+
+        // A sibling below the column, so a click on a miniature does not also reach it.
+        const backdrop = new Clutter.Actor({ reactive: true, width: monitor.width, height: monitor.height });
+        on_click(backdrop, () => this.close());
+        this.view.add_child(backdrop);
+
+        const width = Math.round(monitor.width * OVERLAY_FRACTION) + 2 * SPACING;
+        this.overlay = new St.Widget({
+            style_class: 'lattice-workspace-overlay',
+            reactive: true,
+            y: panel,
+            width,
+            height: monitor.height - panel,
+            translation_x: -width,
+        });
+        this.view.add_child(this.overlay);
 
         this.grab = Main.pushModal(this.view);
         this.view.grab_key_focus();
@@ -122,15 +141,40 @@ export class WorkspaceView {
         });
 
         this.update();
+        (this.overlay as any).ease({
+            translation_x: 0,
+            duration: SLIDE_TIME,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
     }
 
-    private close() {
-        if (this.grab) {
-            Main.popModal(this.grab);
-            this.grab = null;
-        }
-        this.view?.destroy();
+    private close(animate = true) {
+        if (!this.view) return;
+
+        Main.popModal(this.grab);
+        this.grab = null;
+
+        const view = this.view;
+        const overlay = this.overlay!;
         this.view = null;
+        this.overlay = null;
+
+        if (animate) {
+            for (const child of view.get_children()) child.reactive = false;
+            view.reactive = false;
+            this.closing = view;
+            (overlay as any).ease({
+                translation_x: -overlay.width,
+                duration: SLIDE_TIME,
+                mode: Clutter.AnimationMode.EASE_IN_QUAD,
+                onStopped: () => {
+                    view.destroy();
+                    if (this.closing === view) this.closing = null;
+                },
+            });
+        } else {
+            view.destroy();
+        }
         this.update();
     }
 
@@ -155,7 +199,7 @@ export class WorkspaceView {
     }
 
     private queue_update() {
-        if (this.update_id || (!this.view && !this.sidebar)) return;
+        if (this.update_id || (!this.overlay && !this.sidebar)) return;
         this.update_id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this.update_id = 0;
             this.update();
@@ -179,7 +223,7 @@ export class WorkspaceView {
         this.untrack();
 
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || (!this.view && !this.sidebar)) return;
+        if (!monitor || (!this.overlay && !this.sidebar)) return;
 
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
             const ws = wom.get_workspace_by_index(i);
@@ -202,44 +246,20 @@ export class WorkspaceView {
             });
         }
 
-        if (this.view) {
-            this.view.destroy_all_children();
-
-            // A click beside the miniatures closes the view. It is a sibling below them,
-            // so a click on a miniature does not also reach it.
-            const backdrop = new Clutter.Actor({ reactive: true, width: monitor.width, height: monitor.height });
-            on_click(backdrop, () => this.close());
-            this.view.add_child(backdrop);
-
-            const width = Math.round(monitor.width * VIEW_COLUMN_FRACTION);
-            this.fill_column(this.view, width, monitor.height, (index) => {
+        if (this.overlay) {
+            const panel = Main.layoutManager.panelBox.height;
+            this.overlay.destroy_all_children();
+            this.fill_column(this.overlay, Math.round(monitor.width * OVERLAY_FRACTION), monitor.height - panel, (index) => {
                 wom.get_workspace_by_index(index)?.activate(global.get_current_time());
             });
-
-            // The active workspace, as large as fits next to the column.
-            const left = width + 2 * SPACING;
-            const scale = Math.min(
-                (monitor.width - left - SPACING) / monitor.width,
-                (monitor.height - 2 * SPACING) / monitor.height,
-            );
-            const big = this.miniature(
-                wom.get_active_workspace_index(),
-                Math.round(monitor.width * scale),
-                () => this.close(),
-            );
-            big.set_position(
-                left + Math.round((monitor.width - left - big.width) / 2),
-                Math.round((monitor.height - big.height) / 2),
-            );
-            this.view.add_child(big);
         }
     }
 
     /** Stacks one miniature per workspace in `parent`, shrinking them when they do not all fit in `height`. */
     private fill_column(parent: St.Widget, width: number, height: number, clicked: (index: number) => void) {
-        const monitor = Main.layoutManager.primaryMonitor!;
+        const area = wom.get_active_workspace().get_work_area_for_monitor(Main.layoutManager.primaryMonitor!.index);
         const n = wom.get_n_workspaces();
-        const fit = ((height - SPACING) / n - SPACING) * monitor.width / monitor.height;
+        const fit = ((height - SPACING) / n - SPACING) * area.width / area.height;
         const w = Math.round(Math.min(width, fit));
 
         let y = SPACING;
@@ -252,32 +272,44 @@ export class WorkspaceView {
     }
 
     /**
-     * One workspace, `width` pixels wide. It is drawn at monitor size and scaled
-     * down, so the window clones can keep the real coordinates of their windows.
+     * The work area of one workspace, `width` pixels wide. It is drawn at full size
+     * and scaled down, so the window clones can keep the real coordinates of their
+     * windows; the miniature clips everything outside the work area.
      */
     private miniature(index: number, width: number, clicked: () => void): St.Widget {
         const monitor = Main.layoutManager.primaryMonitor!;
         const ws = wom.get_workspace_by_index(index);
-        const scale = width / monitor.width;
+        const area = ws.get_work_area_for_monitor(monitor.index);
+        const scale = width / area.width;
 
         const actor = new St.Widget({
             style_class: 'lattice-miniature',
             reactive: true,
             width,
-            height: Math.round(monitor.height * scale),
+            height: Math.round(area.height * scale),
             clip_to_allocation: true,
         });
 
         const contents = new Clutter.Actor({
-            width: monitor.width,
-            height: monitor.height,
+            width: area.width,
+            height: area.height,
             scale_x: scale,
             scale_y: scale,
         });
         actor.add_child(contents);
 
-        const background = new Clutter.Actor({ reactive: true, width: monitor.width, height: monitor.height });
-        contents.add_child(background);
+        // In screen coordinates, shifted so the work area starts at the origin.
+        const desktop = new Clutter.Actor({ x: -area.x, y: -area.y });
+        contents.add_child(desktop);
+
+        const background = new Clutter.Actor({
+            reactive: true,
+            x: monitor.x,
+            y: monitor.y,
+            width: monitor.width,
+            height: monitor.height,
+        });
+        desktop.add_child(background);
         const bg_manager = new Background.BackgroundManager({
             container: background,
             monitorIndex: monitor.index,
@@ -287,16 +319,13 @@ export class WorkspaceView {
         actor.connect('destroy', () => bg_manager.destroy());
         on_click(background, clicked);
 
-        const windows = new Clutter.Actor({ x: -monitor.x, y: -monitor.y });
-        contents.add_child(windows);
-
         const metas = ws.list_windows().filter((w: Meta.Window) => {
             this.track_window(w);
             return w.get_monitor() === monitor.index && !w.minimized && !w.is_skip_taskbar();
         });
         for (const w of (global as any).display.sort_windows_by_stacking(metas)) {
             const real = w.get_compositor_private();
-            if (real) windows.add_child(this.window_clone(w, real, clicked));
+            if (real) desktop.add_child(this.window_clone(w, real, clicked));
         }
 
         // Drawn above the windows, so the clones do not cover the frame.

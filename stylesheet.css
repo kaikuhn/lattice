@@ -379,8 +379,9 @@
     }
 }
 /* ── Workspace miniatures (src/ui/workspace_view.ts) ──────────── */
-.lattice-workspace-view {
-    background-color: rgba(0, 0, 0, 0.7);
+.lattice-workspace-overlay {
+    background-color: rgba(0, 0, 0, 0.6);
+    box-shadow: 0 0 12px rgba(0, 0, 0, 0.5);
 }
 
 .lattice-workspace-sidebar {
