@@ -1,3 +1,13 @@
+/**
+ * Entry point of the extension.
+ *
+ * `LatticeExtension` is the class GNOME Shell loads; its `enable()` and
+ * `disable()` create and destroy one `Ext` instance plus the panel widgets.
+ * `Ext` is the central object: it owns the window storages, the event loop, the
+ * settings, the auto-tiler and all feature handlers. Most other modules receive
+ * it as their first argument.
+ */
+
 import * as Config from './system/config.js';
 import * as Forest from './engine/forest.js';
 import * as Ecs from './core/ecs.js';
@@ -63,6 +73,12 @@ import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
 const { GlobalEvent, WindowEvent } = Events;
 
+/**
+ * Tiling state that survives the screen lock. GNOME disables extensions while
+ * the session is locked, so `disable()` saves this and the next `auto_tile_on`
+ * restores it. Windows are identified by their stable sequence number, because
+ * entities do not survive the restart.
+ */
 interface LockState {
     floating: number[];
     forceTiled: number[];
@@ -107,6 +123,13 @@ interface Injection {
     func: any;
 }
 
+/**
+ * The extension's central state and event system.
+ *
+ * Each tracked window is an entity; the storages below hold its components.
+ * Window and settings events are queued through `register` and handled in
+ * `run` on the GLib main loop.
+ */
 export class Ext extends Ecs.System<ExtEvent> {
     keybindings!: Keybindings.Keybindings; // Mechanism for managing keybindings
     settings!: Settings.ExtensionSettings; // Manage interactions with GSettings
@@ -253,6 +276,11 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     _first_startup: boolean = true;
 
+    /**
+     * One-time initialisation after construction: settings, keybindings, overlay,
+     * D-Bus handlers and the settings change listeners. Window signals are
+     * connected later by `signals_attach`.
+     */
     setup() {
         this._first_startup = true;
         // settings must exist before keybindings (reads cleared-system-bindings)
@@ -516,6 +544,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         win.destroy();
     }
 
+    /**
+     * Undoes everything `setup`, `enable` and the running extension created:
+     * timeouts, signals, injections, keybindings, the auto-tiler, feature handlers
+     * and all tracked windows.
+     */
     destroy() {
         this.drag.unset_grab_op();
         this.executor.stop();
@@ -811,6 +844,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return signal;
     }
 
+    /**
+     * Connects a signal on a window and records it for cleanup. The callback is
+     * skipped once the window's actor is gone.
+     */
     connect_meta(win: Window.ShellWindow, signal: string, callback: (...args: any[]) => void): number {
         const id = win.meta.connect(signal, () => {
             if (win.actor_exists()) callback();
@@ -821,12 +858,20 @@ export class Ext extends Ecs.System<ExtEvent> {
         return id;
     }
 
+    /**
+     * Like `connect_meta`, but ignored while the window carries `Tags.Blocked`, so
+     * the extension's own resizes do not trigger a reflow.
+     */
     connect_size_signal(win: Window.ShellWindow, signal: string, func: () => void): number {
         return this.connect_meta(win, signal, () => {
             if (!this.contains_tag(win.entity, Tags.Blocked)) func();
         });
     }
 
+    /**
+     * Connects the signals of a tileable window. Size and position changes are
+     * throttled to one reflow per 500 ms per window.
+     */
     connect_window(win: Window.ShellWindow) {
         const size_event = () => {
             if (Window.clutter_focus_is_shell_panel()) return;
@@ -899,6 +944,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return this.get_window(display.get_focus_window());
     }
 
+    /**
+     * Pauses tiling for the focused window while the on-screen keyboard is shown,
+     * and reflows it once the keyboard is hidden again.
+     */
     set_osk_visible(visible: boolean): void {
         if (this.osk_visible === visible) return;
 
@@ -917,6 +966,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /** True for the focused tiled window while the on-screen keyboard is visible. */
     should_pause_tiling_for_window(win: Window.ShellWindow): boolean {
         if (!this.osk_visible) return false;
 
@@ -928,6 +978,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         );
     }
 
+    /**
+     * Moves focus inside the focused window's stack using `select`. If there is no
+     * stack or no tab in that direction, calls `focus_shift` instead.
+     */
     stack_select(select: (id: number, stack: stack.Stack) => Entity | null, focus_shift: () => void) {
         const switched = this.stack_switch((stack: any) => {
             if (!stack) return false;
@@ -956,6 +1010,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /** Calls `apply` on the stack that holds the focused window, if there is one. */
     stack_switch(apply: (stack: node.NodeStack) => boolean) {
         const window = this.focus_window();
         if (window) {
@@ -972,6 +1027,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return entity ? this.windows.get(entity) : null;
     }
 
+    /**
+     * Replaces a GNOME Shell method and records the original so
+     * `injections_remove` can restore it.
+     */
     inject(object: any, method: string, func: any) {
         const prev = object[method];
         this.injections.push({ object, method, func: prev });
@@ -1026,6 +1085,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return rect ? Rect.Rectangle.from_meta(rect as any) : null;
     }
 
+    /**
+     * Cleans up after a window was closed: leaves management mode, forgets it as
+     * previously focused, disconnects its signals and detaches it from the tree.
+     */
     on_destroy(win: Entity) {
         // Exit tiling adjustment mode on window destroy.
         if (this.tiler.window !== null && win == this.tiler.window) this.tiler.exit(this);
@@ -1172,6 +1235,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * Called by the forest when a window joins a fork. Remembers the window's
+     * floating size the first time, so it can return there when detached.
+     */
     on_tile_attach(entity: Entity, window: Entity) {
         if (this.auto_tiler) {
             if (!this.auto_tiler.attached.contains(window)) {
@@ -1186,6 +1253,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * Called by the forest when a window leaves the tree. Moves it back to the
+     * size it had before it was tiled.
+     */
     on_tile_detach(win: Entity) {
         this.windows.with(win, (window) => {
             if (window.prev_rect && !window.ignore_detach) {
@@ -1195,6 +1266,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
     }
 
+    /** True if any window on the active monitor and workspace is maximized. */
     maximized_on_active_display(): boolean {
         const aws = this.workspace_id();
         for (const window of this.windows.values()) {
@@ -1238,6 +1310,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * The most recently focused window other than `active`. The auto-tiler uses it
+     * to decide where a new window is attached.
+     */
     previously_focused(active: Window.ShellWindow): null | Ecs.Entity {
         for (const id of [1, 0]) {
             const prev = this.prev_focused[id];
@@ -1249,6 +1325,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return null;
     }
 
+    /**
+     * For a shrinking mouse resize, checks that the neighbour on the opposite side
+     * exists and is positioned so that the resize can be applied to the tree.
+     */
     movement_is_valid(win: Window.ShellWindow, movement: movement.Movement) {
         if ((movement & Movement.SHRINK) !== 0) {
             if ((movement & Movement.DOWN) !== 0) {
@@ -1441,6 +1521,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * Starts tracking a newly created window. Untracked popup menus and tooltips
+     * only trigger a restack of the focused window, so its border does not end up
+     * above them.
+     */
     on_window_create(window: Meta.Window, actor: Clutter.Actor) {
         const win = this.get_window(window);
         if (win) {
@@ -1476,6 +1561,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * Re-applies the stacking order of all tab stacks four times over 400 ms,
+     * because GNOME Shell can show hidden stack windows again after a workspace
+     * switch.
+     */
     restack() {
         // NOTE: Workaround for GNOME Shell showing our hidden windows on a workspace switch
         if (this._timeouts['restack_source'] != null) {
@@ -1787,6 +1877,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /** Disconnects everything `signals_attach` connected. */
     signals_remove() {
         for (const [object, signals] of this.signals) {
             for (const signal of signals) {
@@ -1807,6 +1898,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this._focused_signal_connected = false;
     }
 
+    /** Suppresses the window's size signals while the extension moves it itself. */
     size_signals_block(win: Window.ShellWindow) {
         this.add_tag(win.entity, Tags.Blocked);
     }
@@ -2042,6 +2134,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * Turns auto-tiling off: destroys the tree, gives windows back their floating
+     * size and re-enables GNOME's edge tiling. With `save_setting` the choice is
+     * stored as the new default.
+     */
     auto_tile_off(save_setting: boolean = true) {
         this.settings.set_edge_tiling(true);
         this.borders.hide_all_borders();
@@ -2167,6 +2264,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /** Captures the tiling state before the screen lock disables the extension. */
     lock_state(): LockState | null {
         if (!this.auto_tiler) return null;
         const id = (entity: Entity) => this.windows.get(entity)?.meta.get_stable_sequence() ?? -1;
@@ -2203,6 +2301,12 @@ export class Ext extends Ecs.System<ExtEvent> {
         };
     }
 
+    /**
+     * Turns auto-tiling on and rebuilds the tree from where the windows currently
+     * are, per monitor and workspace. Restores tags, stacks and focus from a saved
+     * `LockState` if there is one. With `reposition` set to false, windows keep
+     * their exact positions instead of being re-arranged.
+     */
     auto_tile_on(save_setting: boolean = true, reposition: boolean = true) {
         // Do not auto-tile if the extension is soft-disabled
         if (this._ext_soft_disabled) return;
@@ -2344,10 +2448,15 @@ export class Ext extends Ecs.System<ExtEvent> {
         return false;
     }
 
+    /**
+     * True for secondary monitors when workspaces only apply to the primary one.
+     * Windows there are on every workspace, so their tree is kept under workspace 0.
+     */
     should_ignore_workspace(monitor: number): boolean {
         return this.settings.workspaces_only_on_primary() && monitor !== display.get_primary_monitor();
     }
 
+    /** Re-snaps windows that were snapped to the grid, after the gaps changed. */
     update_snapped() {
         for (const entity of this.snapped.find((val) => val)) {
             const window = this.windows.get(entity);
@@ -2355,7 +2464,9 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
-    /// Fetches the window entity which is associated with the metacity window metadata.
+/// Fetches the window entity which is associated with the metacity window metadata.
+    /// On first sight of a window this creates the entity and its components, and
+    /// tiles the window once its first frame is drawn if auto-tiling applies.
     window_entity(meta: Meta.Window | null): Entity | null {
         if (!meta) return null;
 
@@ -2473,6 +2584,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         }
     }
 
+    /**
+     * The pointer position and the monitor it is on, falling back to the active
+     * monitor.
+     */
     cursor_status(): [Rectangle, number] {
         const cursor = cursor_rect();
         // named-property Mtk.Rectangle safe on 48/49/50
@@ -2482,6 +2597,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return [cursor, monitor];
     }
 
+    /**
+     * `[monitor, workspace]` of a window, or of the active monitor and workspace
+     * when no window is given. Negative values are clamped to 0.
+     */
     workspace_id(window: Window.ShellWindow | null = null): [number, number] {
         const id: [number, number] = window
             ? [window.meta.get_monitor(), window.workspace_id()]
@@ -2493,6 +2612,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         return id;
     }
 
+    /**
+     * True if the window carries the Floating tag or matches a floating exception
+     * rule, unless it was explicitly forced to tile.
+     */
     is_floating(window: Window.ShellWindow): boolean {
         let shall_float: boolean = false;
         const wm_class = window.meta.get_wm_class();
@@ -2518,6 +2641,10 @@ declare global {
 let _osk_signal: SignalID = 0;
 let _osk_startup_signal: SignalID = 0;
 
+/**
+ * The class GNOME Shell instantiates. `enable()` and `disable()` are also
+ * called around every screen lock.
+ */
 export default class LatticeExtension extends Extension {
     enable() {
         globalThis.latticeExtension = this;
@@ -2670,6 +2797,10 @@ function _toggle_quick_settings_indicator(enable: boolean): void {
     }
 }
 
+/**
+ * Shows the extension's workspace bar and hides GNOME's own workspace
+ * indicator, or the other way round.
+ */
 function _toggle_workspace_number_indicator(enable: boolean): void {
     const currentPanel = (Main as any).panel;
     if (!currentPanel) return;
