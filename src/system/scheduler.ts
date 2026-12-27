@@ -1,3 +1,11 @@
+/**
+ * Optional integration with system76-scheduler, which gives the focused
+ * application's process a higher CPU priority.
+ *
+ * If the scheduler is not installed, the first call notices it over D-Bus and
+ * all later calls return immediately.
+ */
+
 import * as log from '../utils/log.js';
 
 import Gio from 'gi://Gio';
@@ -9,6 +17,10 @@ let _checked: boolean = false;   // whether we've checked service existence
 let _pending: boolean = false;
 let _foreground: number = 0;
 
+/**
+ * Tells system76-scheduler that `win`'s process is now in the foreground.
+ * Does nothing if the scheduler is unavailable or the process did not change.
+ */
 export function setForeground(win: Meta.Window) {
     if (_failed) return;
     if (_pending) return;

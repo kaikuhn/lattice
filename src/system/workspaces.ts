@@ -1,3 +1,13 @@
+/**
+ * Workspace handling: switching, moving windows between workspaces and
+ * monitors, per-workspace tiling toggles, and keeping the tiling trees in
+ * sync when workspaces are added, removed or reordered.
+ *
+ * The trees store workspace indexes. When GNOME removes or inserts a
+ * workspace, the indexes of all later workspaces shift, so the trees and the
+ * stored window positions are renumbered in `on_workspace_modify`.
+ */
+
 import * as Ecs from '../core/ecs.js';
 import * as Events from '../core/events.js';
 import * as Geom from '../utils/geom.js';
@@ -16,6 +26,7 @@ import { indicator } from '../extension.js';
 
 const wom = (global as any).workspace_manager;
 
+/** Workspace handling. Owned by `Ext` as `ext.workspaces`. */
 export class Workspaces {
     ext: Ext;
 
@@ -25,6 +36,11 @@ export class Workspaces {
 
     disabled_workspaces: Set<number> = new Set(); // Workspaces where tiling is manually disabled
 
+    /**
+     * After a workspace switch, focuses a window on the new workspace: the
+     * focused one if it is there, otherwise the last active one, otherwise the
+     * first non-minimized one. Skipped if the user switched again in the meantime.
+     */
     on_active_workspace_changed() {
         const target_ws = wom.get_active_workspace_index();
 
@@ -95,10 +111,12 @@ export class Workspaces {
         });
     }
 
+    /** False if the user turned tiling off for this workspace. */
     is_workspace_tiled(id: number): boolean {
         return !this.disabled_workspaces.has(id);
     }
 
+    /** Loads the workspaces with tiling turned off from the settings, dropping indexes that no longer exist. */
     load_disabled_workspaces() {
         try {
             const raw = this.ext.settings.disabled_workspaces_raw();
@@ -111,6 +129,7 @@ export class Workspaces {
         }
     }
 
+    /** Saves the workspaces with tiling turned off to the settings. */
     private persist_disabled_workspaces() {
         try {
             this.ext.settings.set_disabled_workspaces_raw(JSON.stringify([...this.disabled_workspaces]));
@@ -119,6 +138,10 @@ export class Workspaces {
         }
     }
 
+    /**
+     * Turns tiling on or off for one workspace. Turning it on tiles the
+     * workspace's windows; turning it off detaches them from the tree.
+     */
     workspace_tiling_set(id: number, tiled: boolean) {
         if (tiled) {
             this.disabled_workspaces.delete(id);
@@ -149,6 +172,10 @@ export class Workspaces {
         }
     }
 
+    /**
+     * Moves an untiled window to another monitor, scaling its size and position
+     * to the new work area.
+     */
     workspace_window_move(win: Window.ShellWindow, prev_monitor: number, next_monitor: number) {
         const prev_area = win.meta.get_work_area_for_monitor(prev_monitor);
         const next_area = win.meta.get_work_area_for_monitor(next_monitor);
@@ -194,6 +221,10 @@ export class Workspaces {
         }
     }
 
+    /**
+     * Moves the focused window to the next monitor in `direction`. Tiled windows
+     * are attached to that monitor's tree.
+     */
     move_monitor(direction: Meta.DisplayDirection) {
         const win = this.ext.focus_window();
         if (!win) return;
@@ -252,6 +283,10 @@ export class Workspaces {
         }
     }
 
+    /**
+     * Prepares moving `win` to `neighbor`: tiled windows are attached next to the
+     * nearest window there, others keep their position.
+     */
     private workspace_move_window_to(win: Window.ShellWindow, neighbor: Meta.Workspace) {
         const monitor = win.meta.get_monitor();
         if (this.ext.auto_tiler && win.is_tilable(this.ext)) {
@@ -273,6 +308,7 @@ export class Workspaces {
         win.activate_after_move = true;
     }
 
+    /** Switches to workspace `index` (0-based), with the usual animation. */
     switch_to_workspace_index(index: number) {
         const ws = this.workspace_by_number(index);
         if (!ws || ws.index() === wom.get_active_workspace_index()) return;
@@ -280,6 +316,7 @@ export class Workspaces {
         Main.wm.actionMoveWorkspace(ws as any);
     }
 
+    /** Moves the focused window to workspace `index` (0-based) and follows it. */
     move_to_workspace_index(index: number) {
         const win = this.ext.focus_window();
         if (!win) return;
@@ -298,7 +335,7 @@ export class Workspaces {
         if (this.ext.auto_tiler) this.ext.restack();
     }
 
-    // Past the last workspace: dynamic mode uses the trailing empty one, static mode does nothing.
+    /** Workspace for a number shortcut. Past the last workspace, dynamic mode uses the trailing empty one and static mode returns `null`. */
     private workspace_by_number(index: number): Meta.Workspace | null {
         const n = wom.get_n_workspaces();
         if (index >= n) {
@@ -376,6 +413,7 @@ export class Workspaces {
         if (this.ext.auto_tiler) this.ext.restack();
     }
 
+    /** After the user reordered workspaces, rebuilds all trees by turning auto-tiling off and on again. */
     _on_workspaces_reordered() {
         this.ext.workspace_active.clear();
         if (this.ext.auto_tiler) {
@@ -384,6 +422,7 @@ export class Workspaces {
         }
     }
 
+    /** Adding a workspace also triggers a display update; this flag makes the display handler ignore it. */
     on_workspace_added(workspace: any) {
         this.ext.ignore_display_update = true;
     }
@@ -410,6 +449,12 @@ export class Workspaces {
         }
     }
 
+    /**
+     * Renumbers workspaces after one was inserted or removed: every workspace
+     * index for which `condition` is true becomes `modify(index)`. This updates
+     * the trees, the stored window positions and the disabled workspaces. With
+     * `change_workspace`, the windows are also moved to the new index.
+     */
     on_workspace_modify(
         condition: (current: number) => boolean,
         modify: (current: number) => number,
@@ -475,6 +520,7 @@ export class Workspaces {
         this.disabled_workspaces = next_disabled;
     }
 
+    /** Shifts all workspaces after the removed one down by one. */
     on_workspace_removed(number: number) {
         this.disabled_workspaces.delete(number);
 

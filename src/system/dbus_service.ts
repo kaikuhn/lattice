@@ -1,3 +1,11 @@
+/**
+ * D-Bus interface `org.gnome.shell.extensions.Lattice` on the session bus.
+ *
+ * Lets external tools, such as an application launcher, list windows and
+ * focus or close them, and trigger directional focus. `Ext` fills in the
+ * methods.
+ */
+
 import Gio from 'gi://Gio';
 
 const IFACE: string = `<node>
@@ -21,6 +29,7 @@ const IFACE: string = `<node>
   </interface>
 </node>`;
 
+/** The exported D-Bus object. Windows are identified by their entity, a pair of numbers. */
 export class Service {
     dbus: any;
     id: any;
@@ -34,6 +43,7 @@ export class Service {
     WindowList: () => Array<[[number, number], string, string, string]> = () => [];
     WindowQuit: (window: [number, number]) => void = () => {};
 
+    /** Exports the object and claims the bus name. */
     constructor() {
         this.dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
 
@@ -55,6 +65,7 @@ export class Service {
         );
     }
 
+    /** Releases the bus name and unexports the object. */
     destroy() {
         if (this.id) {
             Gio.bus_unown_name(this.id);

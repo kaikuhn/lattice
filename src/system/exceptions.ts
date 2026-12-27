@@ -1,3 +1,13 @@
+/**
+ * Adding floating exceptions from the panel menu.
+ *
+ * The rule list itself is a separate GTK application
+ * (`floating_exceptions/main.js`) that talks to the extension over stdout. To
+ * add a rule for a window, the user picks it in the overview; then a dialog
+ * asks whether the rule should cover the whole application or only this
+ * window.
+ */
+
 import * as log from '../utils/log.js';
 import * as Window from '../window/window.js';
 import * as utils from '../utils/utils.js';
@@ -7,6 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { get_current_path } from '../utils/paths.js';
 import type { Ext } from '../extension.js';
 
+/** Floating exception UI. Owned by `Ext` as `ext.exceptions`. */
 export class Exceptions {
     ext: Ext;
     exception_selecting: boolean = false; // If set, the user is currently selecting a window to add to floating exceptions
@@ -15,6 +26,10 @@ export class Exceptions {
         this.ext = ext;
     }
 
+    /**
+     * Asks whether to float all windows of `win`'s application or only this
+     * window, saves the rule, and reopens the exceptions list.
+     */
     exception_add(win: Window.ShellWindow) {
         this.exception_selecting = false;
         let d = new add_exception.AddExceptionDialog(
@@ -46,6 +61,10 @@ export class Exceptions {
         d.open();
     }
 
+    /**
+     * Starts the exceptions list as a child process and reacts to its output:
+     * `MODIFIED` reloads the rules, `SELECT` lets the user pick a window.
+     */
     exception_dialog() {
         let path = get_current_path() + '/floating_exceptions/main.js';
 
@@ -86,6 +105,7 @@ export class Exceptions {
         }
     }
 
+    /** Opens the overview so the user can pick a window; the next focused window is passed to `exception_add`. */
     exception_select() {
         if (this.ext._timeouts['exception_select_timeout'] != null) {
             utils.source_remove(this.ext._timeouts['exception_select_timeout']);

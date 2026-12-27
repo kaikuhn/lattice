@@ -1,3 +1,16 @@
+/**
+ * Floating exception rules, stored in `~/.config/lattice/config.json`.
+ *
+ * A rule matches windows by WM class and/or title (regular expressions, case
+ * insensitive). Matching windows float instead of being tiled. User rules are
+ * checked before the built-in defaults, and a user rule with `disabled: true`
+ * turns a default rule off.
+ *
+ * `src/floating_exceptions/config.ts` is a copy of this file for the
+ * exceptions dialog, which runs as a separate process. Changes to the rules
+ * or the file format must be made in both.
+ */
+
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import * as log from '../utils/log.js';
@@ -6,12 +19,14 @@ import * as log from '../utils/log.js';
 const CONF_DIR: string = GLib.get_user_config_dir() + '/lattice';
 export let CONF_FILE: string = CONF_DIR + '/config.json';
 
+/** A floating exception: windows whose class and title match float. A missing field matches everything. */
 export interface FloatRule {
     class?: string;
     title?: string;
     disabled?: boolean;
 }
 
+/** Local result type for file operations; `tag` 0 is success. */
 interface Ok<T> {
     tag: 0;
     value: T;
@@ -24,6 +39,7 @@ interface Error {
 
 type Result<T> = Ok<T> | Error;
 
+/** Built-in floating exceptions for windows that do not work well tiled. */
 export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'Authy Desktop' },
     { class: 'Com.github.amezin.ddterm' },
@@ -66,6 +82,7 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'walker' },
 ];
 
+/** A rule that matches windows by class and title. */
 export interface WindowRule {
     class?: string;
     title?: string;
@@ -90,6 +107,7 @@ interface CompiledRule {
     disabled?: boolean;
 }
 
+/** Turns rules into regular expressions once, so matching does not rebuild them per window. */
 function compile_rules(rules: Array<FloatRule | WindowRule>): CompiledRule[] {
     return rules.map(rule => ({
         classRe: rule.class ? new RegExp(rule.class, 'i') : null,
@@ -98,6 +116,7 @@ function compile_rules(rules: Array<FloatRule | WindowRule>): CompiledRule[] {
     }));
 }
 
+/** The user's floating exceptions and debug options. Owned by `Ext` as `ext.conf`. */
 export class Config {
     /** List of windows that should float, regardless of their WM hints */
     float: Array<FloatRule> = [];
@@ -141,6 +160,7 @@ export class Config {
         this.sync_to_disk();
     }
 
+    /** True if the first rule that matches the window floats it. */
     window_shall_float(wclass: string, title: string): boolean {
         for (const rule of this._compiled_float) {
             if (rule.classRe) {
@@ -161,6 +181,7 @@ export class Config {
         return false;
     }
 
+    /** True if a skip-taskbar window matches a rule that keeps it hidden from the overview and switchers. */
     skiptaskbar_shall_hide(meta_window: any) {
         const wmclass = meta_window.get_wm_class();
         const wmtitle = meta_window.get_title();
@@ -187,6 +208,7 @@ export class Config {
         return false;
     }
 
+    /** Reloads the rules from disk, e.g. after the exceptions dialog changed them. */
     async reload() {
         const conf = await Config.from_config();
 
@@ -202,6 +224,7 @@ export class Config {
         this._rebuild_caches();
     }
 
+    /** True if the user disabled this built-in rule. */
     rule_disabled(rule: FloatRule): boolean {
         for (const value of this.float.values()) {
             if (value.disabled && rule.class === value.class && value.title === rule.title) {
@@ -212,10 +235,15 @@ export class Config {
         return false;
     }
 
+    /** Serializes the config for writing to disk. */
     to_json(): string {
         return JSON.stringify(this, set_to_json, 2);
     }
 
+    /**
+     * Disables a built-in rule by adding a disabled copy to the user rules, or
+     * enables it again by removing that copy. Saves the result.
+     */
     toggle_system_exception(wmclass: string | undefined, wmtitle: string | undefined, disabled: boolean) {
         if (disabled) {
             for (const value of DEFAULT_FLOAT_RULES) {
@@ -245,6 +273,7 @@ export class Config {
         this.sync_to_disk();
     }
 
+    /** Removes all user rules with this class and title and saves the result. */
     remove_user_exception(wmclass: string | undefined, wmtitle: string | undefined) {
         let index = 0;
         const found = [];
@@ -264,6 +293,7 @@ export class Config {
         }
     }
 
+    /** Parses a config. On invalid JSON it logs the error and returns an empty config. */
     static from_json(json: string): Config {
         try {
             return JSON.parse(json);
@@ -280,6 +310,7 @@ export class Config {
         return { tag: 0, value };
     }
 
+    /** Returns the config file, creating it with an example rule if it does not exist. */
     private static gio_file(): Result<any> {
         try {
             const conf = Gio.File.new_for_path(CONF_FILE);
@@ -302,6 +333,7 @@ export class Config {
         }
     }
 
+    /** Reads the config file asynchronously. */
     private static async read(): Promise<Result<string>> {
         try {
             const file = Config.gio_file();
@@ -322,6 +354,7 @@ export class Config {
         }
     }
 
+    /** Replaces the config file's contents. */
     private static write(data: string): Result<null> {
         try {
             const file = Config.gio_file();
@@ -335,11 +368,13 @@ export class Config {
         }
     }
 
+    /** Writes the current config to disk. */
     sync_to_disk() {
         Config.write(this.to_json());
     }
 }
 
+/** JSON replacer that writes `Set` values as arrays. */
 function set_to_json(_key: string, value: any) {
     if (typeof value === 'object' && value instanceof Set) {
         return [...value];
@@ -347,6 +382,7 @@ function set_to_json(_key: string, value: any) {
     return value;
 }
 
+/** Removes an element in O(1) by moving the last element into its place. Does not keep order. */
 function swap_remove<T>(array: Array<T>, index: number): T | undefined {
     array[index] = array[array.length - 1];
     return array.pop();

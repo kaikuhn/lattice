@@ -1,3 +1,8 @@
+/**
+ * Optionally shows or hides the minimize, maximize and close buttons in
+ * window title bars, by changing GNOME's `button-layout` setting.
+ */
+
 import type { ExtensionSettings } from './settings.js';
 
 /** Manages the window management buttons (Minimize, Maximize, Close). Synchronizes extension settings with the global GNOME button layout. */
