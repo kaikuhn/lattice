@@ -2,37 +2,45 @@
 
 // WorkspaceLayout is in workspace.js. Imported statically (it is always loaded as part of
 // the overview) so enable()/disable() can run synchronously with no import race to guard against.
-import { WorkspaceLayout } from 'resource:///org/gnome/shell/ui/workspace.js';
+import { Workspace, WorkspaceLayout } from 'resource:///org/gnome/shell/ui/workspace.js';
+import GLib from 'gi://GLib';
 import type { Ext } from '../extension.js';
 
 
 /**
- * Patches `WorkspaceLayout.prototype._getWindowSlots` (GNOME 48 to 51).
+ * Patches two methods of GNOME's overview (GNOME 48 to 51), on tiled workspaces only:
  *
- * The overview moves every window preview from its real position to a slot
- * of GNOME's spread-out layout. On tiled workspaces the slot of each visible
- * window is replaced by its real position, so the previews stay in place.
+ * - `WorkspaceLayout._getWindowSlots`: the overview moves every window preview
+ *   from its real position to a slot of GNOME's spread-out layout. The slot of
+ *   each visible window is replaced by its real position, so previews stay in place.
+ * - `Workspace._doRemoveWindow`: after a window closes, GNOME freezes the layout
+ *   until the pointer rests, so previews do not jump under it. Lattice resizes the
+ *   other windows right away, so the freeze is lifted to keep the previews in step.
  */
 export class OverviewLayoutManager {
     private _ext: Ext;
     private _origGetWindowSlots: any = null;
+    private _origDoRemoveWindow: any = null;
 
     constructor(ext: Ext) {
         this._ext = ext;
     }
 
+    /** Without a workspace (secondary monitors when workspaces are only on the primary one) the tree is always used. */
+    private _shows_real_layout(metaWorkspace: any): boolean {
+        const ext = this._ext;
+        if (ext._ext_soft_disabled || !ext.auto_tiler) return false;
+        return !metaWorkspace || ext.workspaces.is_workspace_tiled(metaWorkspace.index());
+    }
+
     enable(): void {
-        const proto = WorkspaceLayout.prototype as any;
-        this._origGetWindowSlots = proto._getWindowSlots;
-
         const self = this;
-        proto._getWindowSlots = function (this: any, containerBox: any) {
-            const slots = self._origGetWindowSlots.call(this, containerBox);
 
-            const ext = self._ext;
-            if (ext._ext_soft_disabled || !ext.auto_tiler) return slots;
-            // Without a workspace (secondary monitors when workspaces are only on the primary one) the tree is always used.
-            if (this._metaWorkspace && !ext.workspaces.is_workspace_tiled(this._metaWorkspace.index())) return slots;
+        const layout_proto = WorkspaceLayout.prototype as any;
+        this._origGetWindowSlots = layout_proto._getWindowSlots;
+        layout_proto._getWindowSlots = function (this: any, containerBox: any) {
+            const slots = self._origGetWindowSlots.call(this, containerBox);
+            if (!self._shows_real_layout(this._metaWorkspace)) return slots;
 
             const workarea = this._workarea;
             if (!workarea?.width) return slots;
@@ -56,13 +64,28 @@ export class OverviewLayoutManager {
 
             return slots;
         };
+
+        const workspace_proto = Workspace.prototype as any;
+        this._origDoRemoveWindow = workspace_proto._doRemoveWindow;
+        workspace_proto._doRemoveWindow = function (this: any, ...args: any[]) {
+            self._origDoRemoveWindow.apply(this, args);
+            if (!this._layoutFrozenId || !self._shows_real_layout(this.metaWorkspace)) return;
+
+            GLib.source_remove(this._layoutFrozenId);
+            this._layoutFrozenId = 0;
+            this._container.layout_manager.layout_frozen = false;
+        };
     }
 
-    /** Restores the original `_getWindowSlots`. */
+    /** Restores the original methods. */
     disable(): void {
         if (this._origGetWindowSlots) {
             (WorkspaceLayout.prototype as any)._getWindowSlots = this._origGetWindowSlots;
             this._origGetWindowSlots = null;
+        }
+        if (this._origDoRemoveWindow) {
+            (Workspace.prototype as any)._doRemoveWindow = this._origDoRemoveWindow;
+            this._origDoRemoveWindow = null;
         }
     }
 }
