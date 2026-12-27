@@ -6,9 +6,8 @@
  * checked before the built-in defaults, and a user rule with `disabled: true`
  * turns a default rule off.
  *
- * `src/floating_exceptions/config.ts` is a copy of this file for the
- * exceptions dialog, which runs as a separate process. Changes to the rules
- * or the file format must be made in both.
+ * The exceptions dialog (`src/floating_exceptions/main.ts`) runs as a separate
+ * process and imports this file too, so it must not import extension code.
  */
 
 import GLib from 'gi://GLib';
@@ -47,7 +46,9 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'Conky' },
     { title: 'Discord Updater' },
     { class: 'Enpass', title: 'Enpass Assistant' },
+    // The exceptions dialog: its WM class on X11, and its application ID on Wayland.
     { class: 'lattice-exceptions' },
+    { class: 'io.github.kaikuhn.lattice.floating_exceptions' },
     { class: 'Gjs', title: 'Settings' },
     { class: 'Gnome-initial-setup' },
     { class: 'Gnome-terminal', title: 'Preferences – General' },
@@ -63,6 +64,14 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'TelegramDesktop', title: 'Media viewer' },
     { class: 'Zotero', title: 'Quick Format Citation' },
     { class: 'firefox', title: '^(?!.*Mozilla Firefox).*$' },
+    // Gecko forks inherit Firefox's PIP behavior (title != normal window title), Chromium always titles it "Picture in picture"
+    { class: '^zen', title: '^(?!.*Zen Browser).*$' },
+    { class: 'librewolf', title: '^(?!.*LibreWolf).*$' },
+    { class: 'Brave-browser', title: 'Picture.in.picture' },
+    { class: 'Microsoft-edge', title: 'Picture.in.picture' },
+    { class: 'Google-chrome', title: 'Picture.in.picture' },
+    { class: 'Chromium', title: 'Picture.in.picture' },
+    { class: 'Vivaldi-stable', title: 'Picture.in.picture' },
     { class: 'gnome-screenshot' },
     { class: 'ibus-.*' },
     { class: 'jetbrains-toolbox' },
@@ -248,8 +257,7 @@ export class Config {
         if (disabled) {
             for (const value of DEFAULT_FLOAT_RULES) {
                 if (value.class === wmclass && value.title === wmtitle) {
-                    value.disabled = disabled;
-                    this.float.push(value);
+                    this.float.push({ ...value, disabled: true });
                     this._rebuild_caches();
                     this.sync_to_disk();
                     return;
@@ -275,18 +283,10 @@ export class Config {
 
     /** Removes all user rules with this class and title and saves the result. */
     remove_user_exception(wmclass: string | undefined, wmtitle: string | undefined) {
-        let index = 0;
-        const found = [];
-        for (const value of this.float.values()) {
-            if (value.class === wmclass && value.title === wmtitle) {
-                found.push(index);
-            }
+        const remaining = this.float.filter(value => value.class !== wmclass || value.title !== wmtitle);
 
-            index += 1;
-        }
-
-        if (found.length !== 0) {
-            for (const idx of found) swap_remove(this.float, idx);
+        if (remaining.length !== this.float.length) {
+            this.float = remaining;
 
             this._rebuild_caches();
             this.sync_to_disk();
