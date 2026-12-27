@@ -749,7 +749,6 @@ export default class LatticePreferences extends ExtensionPreferences {
         });
         resetGroup.add(resetRow);
 
-        /** Resets every key to its schema default, then overrides a few values. */
         const resetButton = new Gtk.Button({
             label: _('Reset'),
             valign: Gtk.Align.CENTER,
@@ -760,12 +759,6 @@ export default class LatticePreferences extends ExtensionPreferences {
         resetButton.connect('clicked', () => {
             const keys = settings.list_keys();
             keys.forEach(key => settings.reset(key));
-
-            // Manual overrides from original indicator logic
-            settings.set_uint('gap-inner', 4);
-            settings.set_uint('gap-outer', 4);
-            settings.set_uint('active-hint-border-radius', 10);
-            settings.set_uint('active-hint-border-width', 4);
         });
     }
 

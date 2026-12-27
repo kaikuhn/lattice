@@ -140,7 +140,7 @@ export class Indicator {
 
         this.border_radius = number_entry(
             _('Border Radius'),
-            { value: ext.settings.active_hint_border_radius(), min: 0, max: 30, reset_value: 8 },
+            { value: ext.settings.active_hint_border_radius(), min: 0, max: 30, reset_value: 14 },
             'selection-mode-symbolic',
             (value) => ext.settings.set_active_hint_border_radius(value),
         );
