@@ -1164,6 +1164,8 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.movements.remove(win);
         this.windows.remove(win);
         this.delete_entity(win);
+
+        this.workspaces.leave_if_empty(window.meta.get_window_type());
     }
 
     /** Triggered when a window has been focused */
