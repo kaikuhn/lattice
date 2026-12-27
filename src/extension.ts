@@ -1328,8 +1328,11 @@ export class Ext extends Ecs.System<ExtEvent> {
     /**
      * For a shrinking mouse resize, checks that the neighbour on the opposite side
      * exists and is positioned so that the resize can be applied to the tree.
+     * A resize that changed nothing is not valid, so the caller re-tiles instead.
      */
     movement_is_valid(win: Window.ShellWindow, movement: movement.Movement) {
+        if (movement === Movement.NONE) return false;
+
         if ((movement & Movement.SHRINK) !== 0) {
             if ((movement & Movement.DOWN) !== 0) {
                 const w = this.focus_selector.up(this, win);
