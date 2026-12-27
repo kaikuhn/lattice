@@ -380,8 +380,9 @@ export class WorkspaceView {
         }
 
         // Added after the miniatures, so the zones lie above their edges. With a
-        // fixed number of workspaces, none can be inserted.
-        const gaps = this.ext.settings.dynamic_workspaces() ? n - 1 : 0;
+        // fixed number of workspaces, none can be inserted. The last workspace is
+        // the empty one GNOME keeps, so there is no point inserting before it.
+        const gaps = this.ext.settings.dynamic_workspaces() ? Math.max(0, n - 2) : 0;
         for (let i = 0; i < gaps; i++) {
             const mini = column.minis[i];
             const gap = new St.Widget({
