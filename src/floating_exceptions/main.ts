@@ -13,7 +13,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import GioUnix from 'gi://GioUnix?version=2.0';
 
-import * as config from './config.js';
+import * as config from '../system/config.js';
 
 const WM_CLASS_ID = 'lattice-exceptions';
 
@@ -101,25 +101,24 @@ class App {
         main_page.add(sys_nav_group);
         main_page.add(this.user_exceptions_group);
 
-        // Load data
-        this.config.reload();
+        this.config.reload().then(() => {
+            // Populate system exceptions
+            for (const value of config.DEFAULT_FLOAT_RULES.values()) {
+                const wmtitle = value.title ?? undefined;
+                const wmclass = value.class ?? undefined;
+                const disabled = this.config.rule_disabled({ class: wmclass, title: wmtitle });
+                this.add_sys_rule(wmclass, wmtitle, !disabled);
+            }
 
-        // Populate system exceptions
-        for (const value of config.DEFAULT_FLOAT_RULES.values()) {
-            const wmtitle = value.title ?? undefined;
-            const wmclass = value.class ?? undefined;
-            const disabled = this.config.rule_disabled({ class: wmclass, title: wmtitle });
-            this.add_sys_rule(wmclass, wmtitle, !disabled);
-        }
+            // Populate user exceptions
+            for (const value of Array.from<any>(this.config.float)) {
+                const wmtitle = value.title ?? undefined;
+                const wmclass = value.class ?? undefined;
+                if (!value.disabled) this.add_user_rule(wmclass, wmtitle);
+            }
 
-        // Populate user exceptions
-        for (const value of Array.from<any>(this.config.float)) {
-            const wmtitle = value.title ?? undefined;
-            const wmclass = value.class ?? undefined;
-            if (!value.disabled) this.add_user_rule(wmclass, wmtitle);
-        }
-
-        this.window.present();
+            this.window.present();
+        });
     }
 
     /**

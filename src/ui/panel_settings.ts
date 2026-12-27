@@ -26,7 +26,7 @@ import GLib from 'gi://GLib';
 
 
 import { get_current_path } from '../utils/paths.js';
-import { apply_preset, PresetType } from '../engine/presets.js';
+import { apply_preset, preset_windows, PresetType } from '../engine/presets.js';
 
 
 
@@ -104,6 +104,11 @@ export class Indicator {
         this.presets_item = presets_row(ext);
         bm.addMenuItem(this.presets_item);
 
+        // Window counts change without any event that refreshes the menu, so check on every open.
+        bm.connect('open-state-changed', (_menu: any, open: boolean) => {
+            if (open) this.update_workspace_tiling_state();
+        });
+
         bm.addMenuItem(new PopupSeparatorMenuItem());
 
         // ── Active Hint ─────────────────────────────────────────
@@ -135,7 +140,7 @@ export class Indicator {
 
         this.border_radius = number_entry(
             _('Border Radius'),
-            { value: ext.settings.active_hint_border_radius(), min: 0, max: 30, reset_value: 8 },
+            { value: ext.settings.active_hint_border_radius(), min: 0, max: 30, reset_value: 14 },
             'selection-mode-symbolic',
             (value) => ext.settings.set_active_hint_border_radius(value),
         );
@@ -165,8 +170,8 @@ export class Indicator {
 
     /**
      * Syncs the menu and the panel icon with the active workspace: the tiling
-     * toggle, the panel icon, and whether the preset buttons are usable (only with
-     * 2 to 6 tiled windows).
+     * toggle, the panel icon, and whether the preset buttons are usable (at least
+     * 2 tiled windows on the active monitor).
      */
     update_workspace_tiling_state() {
         const ext = this.ext;
@@ -185,15 +190,7 @@ export class Indicator {
 
 
             if (this.presets_item) {
-                if (ext.auto_tiler) {
-                    const workspace_windows = Array.from(ext.windows.values()).filter(
-                        w => w.known_workspace === workspace && ext.auto_tiler!.attached.contains(w.entity)
-                    );
-                    const enabled = workspace_windows.length >= 2 && workspace_windows.length <= 6;
-                    this.presets_item.setSensitive(enabled);
-                } else {
-                    this.presets_item.setSensitive(false);
-                }
+                this.presets_item.setSensitive(preset_windows(ext, workspace, ext.active_monitor()).length >= 2);
             }
             // Update panel icon to reflect current workspace tiling state
             if (ext.auto_tiler && tiled) {
