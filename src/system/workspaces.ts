@@ -62,13 +62,6 @@ export class Workspaces {
                 return;
             }
 
-            for (const window of this.ext.windows.values()) {
-                if (window.move_deferred && window.same_workspace()) {
-                    window.move_deferred = false;
-                    this.ext.auto_tiler?.reflow(this.ext, window.entity);
-                }
-            }
-
             const activate_window = (window: Window.ShellWindow) => {
                 if (window.workspace_id() !== target_ws) {
                     log.debug(
