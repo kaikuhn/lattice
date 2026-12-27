@@ -6,7 +6,9 @@
  * miniature switches to its workspace; dragging a window onto another miniature
  * moves the window there, and Lattice tiles it. Dropping it on the trash zone
  * that appears during a drag closes it, and so does a right-click unless the
- * user turned that off.
+ * user turned that off. Ctrl+click selects several windows; dragging one of them
+ * to the trash zone, or pressing Delete or Backspace in the sliding column,
+ * closes them all.
  *
  * The miniatures slide in from the left edge over the desktop when a shortcut
  * is pressed, and can be shown as a permanent column on the left instead. That
@@ -30,6 +32,7 @@ const SLIDE_TIME = 200; // ms
 const SPACING = 12;
 const MINIATURE_RADIUS = 8;
 const TRASH_HEIGHT = 64;
+const SELECTION_BORDER = 3; // Width of the frame around a selected window, in pixels on screen
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
 
 const wom = (global as any).workspace_manager;
@@ -93,6 +96,7 @@ export class WorkspaceView {
     private dragging = false;
     private update_after_drag = false;
     private trash: St.Widget[] = []; // The trash zones, shown only during a drag
+    private selected = new Set<Meta.Window>(); // Windows selected with Ctrl+click
 
     /** Highlights a trash zone while a window is dragged over it. */
     private drag_monitor = {
@@ -187,7 +191,9 @@ export class WorkspaceView {
         this.grab = Main.pushModal(this.view);
         this.view.grab_key_focus();
         this.view.connect('key-press-event', (_actor: Clutter.Actor, event: Clutter.Event) => {
-            if (event.get_key_symbol() === Clutter.KEY_Escape) this.close();
+            const key = event.get_key_symbol();
+            if (key === Clutter.KEY_Escape) this.close();
+            else if (key === Clutter.KEY_Delete || key === Clutter.KEY_BackSpace) this.close_windows();
             return Clutter.EVENT_STOP;
         });
 
@@ -209,6 +215,7 @@ export class WorkspaceView {
         const overlay = this.overlay!;
         this.view = null;
         this.overlay = null;
+        this.selected.clear();
 
         if (animate) {
             for (const child of view.get_children()) child.reactive = false;
@@ -278,6 +285,7 @@ export class WorkspaceView {
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor || (!this.overlay && !this.sidebar)) return;
 
+        const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
             const ws = wom.get_workspace_by_index(i);
             ws.connectObject(
@@ -286,7 +294,9 @@ export class WorkspaceView {
                 this,
             );
             this.tracked.push(ws);
+            for (const w of ws.list_windows()) alive.add(w);
         }
+        for (const w of this.selected) if (!alive.has(w)) this.selected.delete(w);
 
         if (this.sidebar) {
             const panel = Main.layoutManager.panelBox.height;
@@ -342,8 +352,7 @@ export class WorkspaceView {
             acceptDrop: (source: any) => {
                 const w: Meta.Window | undefined = source?.meta_window;
                 if (!w) return false;
-                // Asks the app to close, like the close button; it may ask about unsaved work.
-                w.delete(global.get_current_time());
+                this.close_windows(w);
                 return true;
             },
         };
@@ -405,7 +414,9 @@ export class WorkspaceView {
         });
         for (const w of (global as any).display.sort_windows_by_stacking(metas)) {
             const real = w.get_compositor_private();
-            if (real) desktop.add_child(this.window_clone(w, real, clicked));
+            if (!real) continue;
+            desktop.add_child(this.window_clone(w, real, clicked));
+            if (this.selected.has(w)) desktop.add_child(this.selection_frame(w, scale));
         }
 
         actor.add_child(corner_mask(actor.width, actor.height));
@@ -465,11 +476,51 @@ export class WorkspaceView {
             }
         });
 
-        on_click(clone, clicked);
+        on_click(clone, () => {
+            const [, , mods] = (global as any).get_pointer();
+            if (mods & Clutter.ModifierType.CONTROL_MASK) {
+                if (this.selected.has(meta)) this.selected.delete(meta);
+                else this.selected.add(meta);
+                this.queue_update();
+            } else {
+                this.selected.clear();
+                clicked();
+            }
+        });
         on_click(clone, () => {
             if (this.ext.settings.miniature_right_click_close()) meta.delete(global.get_current_time());
         }, Clutter.BUTTON_SECONDARY);
         return clone;
+    }
+
+    /** A frame in the accent colour around a selected window, following its frame rect. */
+    private selection_frame(meta: Meta.Window, scale: number): St.Widget {
+        const frame = new St.Widget({
+            style_class: 'lattice-miniature-selected',
+            // The miniature is scaled down, so the border is drawn wider to look the same on screen.
+            style: `border-width: ${Math.round(SELECTION_BORDER / scale)}px;`
+                + ` border-radius: ${Math.round(this.ext.settings.active_hint_border_radius() / scale)}px;`,
+        });
+        const place = () => {
+            const rect = meta.get_frame_rect();
+            frame.set_position(rect.x, rect.y);
+            frame.set_size(rect.width, rect.height);
+        };
+        meta.connectObject('position-changed', place, 'size-changed', place, frame);
+        place();
+        return frame;
+    }
+
+    /**
+     * Closes the selected windows. A dragged window that is not selected is closed
+     * alone. Like the close button, this asks each app to close, so it may ask about
+     * unsaved work.
+     */
+    private close_windows(dragged?: Meta.Window) {
+        const windows = dragged && !this.selected.has(dragged) ? [dragged] : [...this.selected];
+        this.selected.clear();
+        for (const w of windows) w.delete(global.get_current_time());
+        this.queue_update();
     }
 
     /** Minimizing does not restack, so it is watched per window. */

@@ -400,3 +400,7 @@
     background-color: rgba(224, 27, 36, 0.8);
     color: white;
 }
+
+.lattice-miniature-selected {
+    border-color: -st-accent-color;
+}
