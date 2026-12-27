@@ -111,6 +111,31 @@ export class Workspaces {
         });
     }
 
+    /**
+     * GNOME's dynamic workspaces never remove the active workspace, so an emptied
+     * one would linger until the user leaves it. Switch to the left neighbour
+     * (the right one on the first workspace); the switch makes GNOME remove it.
+     */
+    leave_if_empty(closed_type: Meta.WindowType) {
+        if (!this.ext.settings.dynamic_workspaces()) return;
+
+        // GNOME keeps the workspace alive for these, as the app may open its main window next.
+        if (closed_type === Meta.WindowType.SPLASHSCREEN ||
+            closed_type === Meta.WindowType.DIALOG ||
+            closed_type === Meta.WindowType.MODAL_DIALOG) return;
+
+        // GNOME keeps at least two workspaces, the last one being the trailing empty one.
+        const n = wom.get_n_workspaces();
+        const index = wom.get_active_workspace_index();
+        if (n <= 2 || index === n - 1) return;
+
+        const ws = wom.get_workspace_by_index(index);
+        if (ws.list_windows().some((w: Meta.Window) => !w.is_on_all_workspaces())) return;
+
+        wom.get_workspace_by_index(index > 0 ? index - 1 : index + 1)
+            .activate((global as any).get_current_time());
+    }
+
     /** False if the user turned tiling off for this workspace. */
     is_workspace_tiled(id: number): boolean {
         return !this.disabled_workspaces.has(id);
