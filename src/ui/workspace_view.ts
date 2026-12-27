@@ -496,7 +496,7 @@ export class WorkspaceView {
             const real = w.get_compositor_private();
             if (!real) continue;
             desktop.add_child(this.window_clone(w, real, clicked));
-            if (this.selected.has(w)) desktop.add_child(this.selection_highlight(w, scale));
+            if (this.selected.has(w)) desktop.add_child(this.selection_highlight(w));
         }
 
         actor.add_child(corner_mask(actor.width, actor.height));
@@ -582,12 +582,12 @@ export class WorkspaceView {
      * A translucent accent-coloured layer over a selected window, following its frame
      * rect. St cannot make a theme colour translucent in CSS, so the layer is.
      */
-    private selection_highlight(meta: Meta.Window, scale: number): St.Widget {
+    private selection_highlight(meta: Meta.Window): St.Widget {
         const frame = new St.Widget({
             style_class: 'lattice-miniature-selected',
             opacity: SELECTION_OPACITY,
-            // The miniature is scaled down, so the radius is enlarged to look the same on screen.
-            style: `border-radius: ${Math.round(this.ext.settings.active_hint_border_radius() / scale)}px;`,
+            // Scaled down with the miniature, like the corners of the window under it.
+            style: `border-radius: ${this.ext.settings.active_hint_border_radius()}px;`,
         });
         const place = () => {
             const rect = meta.get_frame_rect();
