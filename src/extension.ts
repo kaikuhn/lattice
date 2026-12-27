@@ -2570,6 +2570,8 @@ export class Ext extends Ecs.System<ExtEvent> {
                     });
                 }
             } else {
+                const wm_class = win.meta.get_wm_class();
+                win.recheck_float_on_title = wm_class !== null && this.conf.window_shall_float(wm_class, win.title());
                 grab_focus();
             }
         }

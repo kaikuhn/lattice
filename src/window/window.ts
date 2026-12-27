@@ -159,6 +159,8 @@ export class ShellWindow {
     ignore_detach: boolean = false;
     /** A move was skipped because the window was maximized on an inactive workspace. */
     move_deferred: boolean = false;
+    /** A floating rule kept this new window untiled; its title may not have been final yet. */
+    recheck_float_on_title: boolean = false;
     was_attached_to?: [Entity, boolean | number];
     destroying: boolean = false;
 
@@ -277,6 +279,9 @@ export class ShellWindow {
                 }),
                 this.meta.connect('notify::wm-class', () => {
                     this.wm_class_changed();
+                }),
+                this.meta.connect('notify::title', () => {
+                    this.title_changed();
                 }),
                 this.meta.connect('raised', () => {
                     this.window_raised();
@@ -951,6 +956,26 @@ export class ShellWindow {
                 this.ext.auto_tiler?.auto_tile(this.ext, this);
             }
         }
+    }
+
+    /**
+     * Some floating rules depend on the title, which can still be empty or
+     * temporary when the window is created. If such a rule kept a new window
+     * untiled, tile it as soon as its title no longer matches.
+     */
+    private title_changed() {
+        const ext = this.ext;
+        if (!this.recheck_float_on_title || !ext.auto_tiler) return;
+        if (ext.auto_tiler.attached.contains(this.entity)) {
+            this.recheck_float_on_title = false;
+            return;
+        }
+        if (this.meta.minimized || !this.is_tilable(ext) || !ext.workspaces.is_workspace_tiled(this.workspace_id())) return;
+
+        this.recheck_float_on_title = false;
+        // on_window_create may already have connected them if the title was final by then.
+        if (!ext.size_signals.contains(this.entity)) ext.connect_window(this);
+        ext.auto_tiler.auto_tile(ext, this);
     }
 
     /**
