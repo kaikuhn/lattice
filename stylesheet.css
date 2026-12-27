@@ -378,3 +378,24 @@
         color: white;
     }
 }
+/* ── Workspace miniatures (src/ui/workspace_view.ts) ──────────── */
+.lattice-workspace-view {
+    background-color: rgba(0, 0, 0, 0.7);
+}
+
+.lattice-workspace-sidebar {
+    background-color: rgba(0, 0, 0, 0.35);
+}
+
+.lattice-miniature {
+    border-radius: 8px;
+}
+
+.lattice-miniature-frame {
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+}
+
+.lattice-miniature-active {
+    border: 3px solid -st-accent-color;
+}

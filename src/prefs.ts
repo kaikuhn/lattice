@@ -152,6 +152,13 @@ export default class LatticePreferences extends ExtensionPreferences {
         overviewGroup.add(skipOverview);
         settings.bind('skip-overview', skipOverview as any, 'active', Gio.SettingsBindFlags.DEFAULT);
 
+        const workspaceSidebar = new Adw.SwitchRow({
+            title: _('Permanent Workspace Miniatures'),
+            subtitle: _('Show Lattice\'s workspace miniatures on the left of the desktop. Tiled windows leave room for them'),
+        });
+        overviewGroup.add(workspaceSidebar);
+        settings.bind('workspace-sidebar', workspaceSidebar as any, 'active', Gio.SettingsBindFlags.DEFAULT);
+
         const switcherStyleRow = new Adw.SwitchRow({
             title: _('Workspace Switcher Styling'),
             subtitle: _('Customize the appearance and auto-scaling of the workspace thumbnails strip'),
@@ -694,6 +701,7 @@ export default class LatticePreferences extends ExtensionPreferences {
         shortcutsPage.add(tilingGroupShortcuts);
 
         this._addShortcutRow(tilingGroupShortcuts, settings, 'toggle-tiling', _('Toggle Auto-Tiling'));
+        this._addShortcutRow(tilingGroupShortcuts, settings, 'toggle-workspace-view', _('Show Workspace Miniatures'));
         this._addShortcutRow(tilingGroupShortcuts, settings, 'tile-enter', _('Enter Management Mode'));
         this._addShortcutRow(tilingGroupShortcuts, settings, 'tile-accept', _('Accept Changes'));
         this._addShortcutRow(tilingGroupShortcuts, settings, 'tile-reject', _('Reject Changes'));

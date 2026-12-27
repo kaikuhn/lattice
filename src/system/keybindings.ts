@@ -253,6 +253,8 @@ export class Keybindings {
 
         this.global = {
             'tile-enter': () => ext.tiler.enter(ext),
+
+            'toggle-workspace-view': () => ext.workspace_view?.toggle(),
         };
 
         this.window_focus = {
