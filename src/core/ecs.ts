@@ -96,12 +96,7 @@ export class Storage<T> {
     /// Assigns component to an entity
     insert(entity: Entity, component: T) {
         const [id, gen] = entity;
-
-        const length = this.store.length;
-        if (length >= id) {
-            this.store.fill(null, length, id);
-        }
-
+        // Slots skipped over stay empty; every reader treats them like null.
         this.store[id] = [gen, component];
     }
 
