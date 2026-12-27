@@ -112,7 +112,6 @@ export class WorkspaceView {
 
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor) return;
-        const panel = Main.layoutManager.panelBox.height;
 
         this.view = new St.Widget({ reactive: true, x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height });
         Main.layoutManager.uiGroup.add_child(this.view);
@@ -122,14 +121,21 @@ export class WorkspaceView {
         on_click(backdrop, () => this.close());
         this.view.add_child(backdrop);
 
+        // Placed like a tiled window: inside the work area, inset by the outer gaps,
+        // with the corner radius of the window borders. The theme's popup style gives
+        // it GNOME's colours.
+        const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
+        const x = area.x - monitor.x + this.ext.gap_outer;
         const width = Math.round(monitor.width * OVERLAY_FRACTION) + 2 * SPACING;
         this.overlay = new St.Widget({
-            style_class: 'lattice-workspace-overlay',
+            style_class: 'popup-menu-content',
+            style: `padding: 0; border-radius: ${this.ext.settings.active_hint_border_radius()}px;`,
             reactive: true,
-            y: panel,
+            x,
+            y: area.y - monitor.y + this.ext.gap_top,
             width,
-            height: monitor.height - panel,
-            translation_x: -width,
+            height: area.height - this.ext.gap_top - this.ext.gap_outer,
+            translation_x: -(x + width),
         });
         this.view.add_child(this.overlay);
 
@@ -164,7 +170,7 @@ export class WorkspaceView {
             view.reactive = false;
             this.closing = view;
             (overlay as any).ease({
-                translation_x: -overlay.width,
+                translation_x: -(overlay.x + overlay.width),
                 duration: SLIDE_TIME,
                 mode: Clutter.AnimationMode.EASE_IN_QUAD,
                 onStopped: () => {
@@ -247,9 +253,8 @@ export class WorkspaceView {
         }
 
         if (this.overlay) {
-            const panel = Main.layoutManager.panelBox.height;
             this.overlay.destroy_all_children();
-            this.fill_column(this.overlay, Math.round(monitor.width * OVERLAY_FRACTION), monitor.height - panel, (index) => {
+            this.fill_column(this.overlay, Math.round(monitor.width * OVERLAY_FRACTION), this.overlay.height, (index) => {
                 wom.get_workspace_by_index(index)?.activate(global.get_current_time());
             });
         }
