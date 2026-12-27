@@ -11,12 +11,15 @@
 
 import { Executor } from '../system/executor.js';
 
+/// An entity is a pair of `[index, generation]`.
 export type Entity = [number, number];
 
+/// Compares index and generation. Entities are arrays, so `===` would compare references.
 export function entity_eq(a: Entity, b: Entity): boolean {
     return a[0] === b[0] && a[1] === b[1];
 }
 
+/// Creates an entity from an index and a generation.
 export function entity_new(pos: number, gen: number): Entity {
     return [pos, gen];
 }
@@ -248,6 +251,7 @@ export class World {
     }
 }
 
+/// Removes an element in O(1) by moving the last element into its place. Does not keep order.
 function swap_remove<T>(array: Array<T>, index: number): T | undefined {
     array[index] = array[array.length - 1];
     return array.pop();
@@ -268,6 +272,6 @@ export class System<T> extends World {
         this.#executor.wake(this, event);
     }
 
-    /** Executs an event on the system */
+    /** Executes an event on the system. Subclasses override this. */
     run(_event: T): void {}
 }

@@ -1,3 +1,10 @@
+/**
+ * High-level auto-tiling operations on top of the `Forest`: where new and
+ * dropped windows go, floating, stacking and orientation toggles.
+ *
+ * `Ext.auto_tiler` is `null` while auto-tiling is off.
+ */
+
 import * as ecs from '../core/ecs.js';
 import * as lib from '../utils/lib.js';
 import * as log from '../utils/log.js';
@@ -20,6 +27,10 @@ const { Ok, Err, ERR } = result;
 const { NodeKind } = node;
 import * as Tags from '../utils/tags.js';
 
+/**
+ * Auto-tiling state: the forest of trees and, in `attached`, the fork each
+ * tiled window belongs to (window entity → fork entity).
+ */
 export class AutoTiler {
     forest: Forest;
     attached: ecs.Storage<Entity>;
@@ -90,6 +101,10 @@ export class AutoTiler {
         this.tile(ext, b_fork, b_fork.area);
     }
 
+    /**
+     * Fits a toplevel fork to the current work area of `monitor` and re-tiles it.
+     * With smart gaps, a fork holding a single window gets no outer gaps.
+     */
     update_toplevel(ext: Ext, fork: Fork, monitor: number, smart_gaps: boolean) {
         const rect = ext.monitor_work_area(monitor);
 
@@ -320,6 +335,10 @@ export class AutoTiler {
         return false;
     }
 
+    /**
+     * Finds the stack that holds `entity`. Returns its fork, the stack node, and
+     * whether the stack is the fork's left branch.
+     */
     find_stack(entity: Entity): null | [Fork, node.Node, boolean] {
         const att = this.attached.get(entity);
         if (att) {
@@ -346,6 +365,7 @@ export class AutoTiler {
         return fork;
     }
 
+    /** The largest tiled window on a monitor and workspace, or `null` if there is no tree there. */
     largest_on_workspace(ext: Ext, monitor: number, workspace: number): null | ShellWindow {
         const workspace_id: [number, number] = [monitor, workspace];
         const toplevel = this.forest.find_toplevel(workspace_id);
@@ -419,6 +439,15 @@ export class AutoTiler {
         }
     }
 
+    /**
+     * Places a dragged window `win` relative to the window `attach_to` it was
+     * dropped on. The cursor position decides the result:
+     *
+     * - center (with stacking by mouse enabled): stack it with `attach_to`,
+     * - near an edge: split on that side; between siblings this just changes the
+     *   orientation and order of their fork,
+     * - closer to the center than to any edge: stack it with `attach_to`.
+     */
     place_or_stack(ext: Ext, win: ShellWindow, attach_to: ShellWindow, cursor: Rectangle): boolean {
         const fork = this.get_parent_fork(attach_to.entity);
         if (!fork) return true;
@@ -523,10 +552,17 @@ export class AutoTiler {
         });
     }
 
+    /** Lays out `fork` in `area` and moves its windows. */
     tile(ext: Ext, fork: Fork, area: Rectangle) {
         this.forest.tile(ext, fork, area);
     }
 
+    /**
+     * Toggles the focused window between tiled and floating.
+     *
+     * For windows that a floating exception would float, the `ForceTile` tag is
+     * toggled instead of `Floating`.
+     */
     toggle_floating(ext: Ext) {
         const focused = ext.focus_window();
         if (!focused) return;
@@ -569,6 +605,7 @@ export class AutoTiler {
         ext.register_fn(() => focused.activate(true));
     }
 
+    /** Toggles the orientation of the fork that holds `window` and logs why if that is not possible. */
     toggle_orientation(ext: Ext, window: ShellWindow) {
         const result = this.toggle_orientation_(ext, window);
         if (result.kind == ERR) {
@@ -576,6 +613,10 @@ export class AutoTiler {
         }
     }
 
+    /**
+     * Toggles stacking for `window` (or the focused window). A floating or
+     * untiled window is tiled first.
+     */
     toggle_stacking(ext: Ext, window?: ShellWindow) {
         const focused = window ?? ext.focus_window();
         if (!focused) {
@@ -610,6 +651,10 @@ export class AutoTiler {
         this.unstack(ext, fork, focused, true);
     }
 
+    /**
+     * Turns a stack of one window back into a plain window. With `toggled`, a
+     * plain window is turned into a new stack instead.
+     */
     unstack(ext: Ext, fork: Fork, win: ShellWindow, toggled: boolean = false) {
         const stack_toggle = (fork: Fork, branch: node.Node) => {
             // If the stack contains 1 item, unstack it
@@ -651,19 +696,21 @@ export class AutoTiler {
         this.tile(ext, fork, fork.area);
     }
 
+    /** Replaces the left branch of `fork` with a new stack that holds `window`. */
     stack_left(ext: Ext, fork: Fork, window: ShellWindow) {
         window.stack = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace, fork.monitor));
         fork.left = node.Node.stacked(window.entity, window.stack);
         fork.measure(this.forest, ext, fork.area, this.forest.on_record());
     }
 
+    /** Replaces the right branch of `fork` with a new stack that holds `window`. */
     stack_right(ext: Ext, fork: Fork, window: ShellWindow) {
         window.stack = this.forest.stacks.insert(new Stack(ext, window.entity, fork.workspace, fork.monitor));
         fork.right = node.Node.stacked(window.entity, window.stack);
         fork.measure(this.forest, ext, fork.area, this.forest.on_record());
     }
 
-    /** Convers a window into a stack if it was not already stacked */
+    /** Converts a window into a stack if it was not already stacked */
     create_stack(ext: Ext, window: ShellWindow) {
         const entity = this.attached.get(window.entity);
         if (!entity) return;
@@ -678,6 +725,10 @@ export class AutoTiler {
         }
     }
 
+    /**
+     * Rebuilds the tabs of a stack from its entity list and moves the tab bar to
+     * the stack's area. Needs a measured `stack.rect`.
+     */
     update_stack(ext: Ext, stack: node.NodeStack) {
         if (stack.rect) {
             const container = this.forest.stacks.get(stack.idx);
@@ -701,6 +752,7 @@ export class AutoTiler {
         }
     }
 
+    /** Returns the fork that holds both windows, or `null` if they have different parents. */
     windows_are_siblings(a: Entity, b: Entity): Entity | null {
         const a_parent = this.attached.get(a);
         const b_parent = this.attached.get(b);
@@ -712,6 +764,10 @@ export class AutoTiler {
         return null;
     }
 
+    /**
+     * Toggles the orientation of the fork that holds `focused`. Nested forks
+     * below it then pick the orientation that fits their new shape.
+     */
     private toggle_orientation_(ext: Ext, focused: ShellWindow): Result<void, string> {
         if (focused.is_maximized()) {
             return Err('cannot toggle maximized window');
@@ -748,7 +804,13 @@ export class AutoTiler {
     }
 }
 
-/** Enables deriving the orientation that a window will be attached by the mouse position. A null indicates that the window should be stacked */
+/**
+ * Derives from the cursor position where a dropped window goes in `area`.
+ *
+ * Returns `replace: true` for the middle 40% (if stacking by mouse is
+ * enabled), otherwise the orientation and side of the edge nearest to the
+ * cursor. `null` means the window should be stacked.
+ */
 export function cursor_placement(ext: Ext, area: Rectangular, cursor: Rectangular): null | MoveByCursor {
     const { LEFT, RIGHT, TOP, BOTTOM } = geom.Side;
     const { HORIZONTAL, VERTICAL } = lib.Orientation;

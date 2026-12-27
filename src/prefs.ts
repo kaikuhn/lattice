@@ -1,3 +1,9 @@
+/**
+ * Preferences window, opened from the Extensions app. It runs in its own
+ * process, not inside GNOME Shell, and talks to the extension only through
+ * GSettings.
+ */
+
 import Gtk from 'gi://Gtk';
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
@@ -6,6 +12,10 @@ import { ExtensionPreferences, gettext as _ } from 'resource:///org/gnome/Shell/
 import * as log from './utils/log.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
+/**
+ * Builds the pages Behavior, Appearance and Shortcuts. Most rows are bound
+ * directly to a settings key.
+ */
 export default class LatticePreferences extends ExtensionPreferences {
     async fillPreferencesWindow(window: Adw.PreferencesWindow) {
         const settings = this.getSettings();
@@ -739,6 +749,7 @@ export default class LatticePreferences extends ExtensionPreferences {
         });
         resetGroup.add(resetRow);
 
+        /** Resets every key to its schema default, then overrides a few values. */
         const resetButton = new Gtk.Button({
             label: _('Reset'),
             valign: Gtk.Align.CENTER,
@@ -758,6 +769,10 @@ export default class LatticePreferences extends ExtensionPreferences {
         });
     }
 
+    /**
+     * A text row for a keybinding key; several accelerators are entered separated
+     * by commas.
+     */
     private _addShortcutRow(group: Adw.PreferencesGroup, settings: Gio.Settings, key: string, title: string) {
         const row = new Adw.EntryRow({
             title: title,

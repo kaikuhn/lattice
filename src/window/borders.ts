@@ -1,7 +1,14 @@
+/** Decides which window shows the active-hint border. */
+
 import * as Window from './window.js';
 import type { Entity } from '../core/ecs.js';
 import type { Ext } from '../extension.js';
 
+/**
+ * Active-hint border bookkeeping. Owned by `Ext` as `ext.borders`.
+ *
+ * `_bordered_entity` is the window that currently shows the border.
+ */
 export class Borders {
     ext: Ext;
     _bordered_entity: Entity | null = null;
@@ -10,6 +17,11 @@ export class Borders {
         this.ext = ext;
     }
 
+    /**
+     * Shows the border on the focused window and hides it on the others. With
+     * "overlay all windows", every window on the active workspace shows it.
+     * Focus moving to the top panel or a dock does not take the border away.
+     */
     show_border_on_focused() {
         if (!this.ext.settings.active_hint()) {
             this.hide_all_borders();
@@ -48,6 +60,10 @@ export class Borders {
         }
     }
 
+    /**
+     * Puts the border of the bordered window back above that window, e.g. after
+     * other windows were restacked.
+     */
     reassert_focused_hint_stack() {
         if (!this.ext.settings.active_hint()) return;
         if (this._bordered_entity === null) return;
@@ -63,6 +79,7 @@ export class Borders {
         win.stack_border_above_window(actor, parent, win.border);
     }
 
+    /** Hides the borders of all windows and cancels pending border timers. */
     hide_all_borders(instant: boolean = false) {
         for (const window of this.ext.windows.values()) {
             window.hide_border();

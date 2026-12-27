@@ -1,3 +1,13 @@
+/**
+ * Reacts to monitor changes: plugging and unplugging monitors, resolution or
+ * work area changes, and scale changes.
+ *
+ * When monitors are only resized, every tree is fitted to its new work area.
+ * When monitors are added or removed, the trees of missing monitors are
+ * migrated to remaining ones. This waits two seconds first, so a monitor that
+ * briefly disconnects does not shuffle all windows around.
+ */
+
 import * as Ecs from '../core/ecs.js';
 import * as Rect from '../utils/rectangle.js';
 import * as Window from '../window/window.js';
@@ -16,10 +26,15 @@ const { layoutManager, sessionMode } = Main;
 const display = (global as any).display;
 const wom = (global as any).workspace_manager;
 
+/** A monitor geometry from `Main.layoutManager.monitors`, with its index. */
 interface Monitor extends Rectangle {
     index: number;
 }
 
+/**
+ * Monitor change handling. Owned by `Ext` as `ext.display_config`; the last
+ * known layout is stored in `ext.displays`.
+ */
 export class DisplayConfig {
     ext: Ext;
 
@@ -27,6 +42,11 @@ export class DisplayConfig {
         this.ext = ext;
     }
 
+    /**
+     * Finds the first workspace without tiled windows on `monitor`, appending a
+     * new workspace if all are in use. Used so migrated trees do not land on top
+     * of existing ones.
+     */
     find_unused_workspace(monitor: number): [number, any] {
         if (!this.ext.auto_tiler) return [0, wom.get_workspace_by_index(0)];
 
@@ -62,6 +82,13 @@ export class DisplayConfig {
         return [id, new_work];
     }
 
+    /**
+     * Applies a monitor change to the tiling trees.
+     *
+     * If the monitors are not fully set up yet (no work area, zero size), it
+     * retries after 500 ms. If only sizes changed, the trees are resized. If
+     * monitors appeared or disappeared, trees are migrated after a delay.
+     */
     update_display_configuration(workareas_only: boolean) {
         if (!this.ext.auto_tiler || sessionMode.isLocked) return;
 
@@ -290,6 +317,7 @@ export class DisplayConfig {
         this.ext._timeouts['displays_updating'] = id;
     }
 
+    /** Applies a new display scale: re-reads gap and grid sizes for the new DPI and re-tiles. */
     update_scale() {
         const new_dpi = St.ThemeContext.get_for_stage(((global as any).stage as any)).scale_factor;
         this.ext.dpi = new_dpi;

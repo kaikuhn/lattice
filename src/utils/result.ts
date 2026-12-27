@@ -1,3 +1,8 @@
+/**
+ * A Rust-style `Result` type: functions return either `Ok(value)` or
+ * `Err(error)` instead of throwing. Check `kind` against `OK`/`ERR`.
+ */
+
 export const OK = 1;
 export const ERR = 2;
 

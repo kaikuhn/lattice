@@ -1,3 +1,9 @@
+/**
+ * Bit flags: whether the window grew or shrank, and which edge moved.
+ * `MOVED` means the window moved without being resized from one edge.
+ */
+/** Classifies a change between two rectangles of the same window. */
+
 export enum Movement {
     NONE = 0,
     MOVED = 0b1,
@@ -9,6 +15,11 @@ export enum Movement {
     DOWN = 0b1000000,
 }
 
+/**
+ * Compares two rectangles and returns which edge moved and in which way.
+ * Only one edge is detected; if the position changed on both axes, the
+ * result is `MOVED`.
+ */
 export function calculate(from: Rectangular, change: Rectangular): Movement {
     const xpos = from.x == change.x;
     const ypos = from.y == change.y;

@@ -1,3 +1,11 @@
+/**
+ * Event types for the extension's event loop.
+ *
+ * Signal handlers do not act on windows directly. They wrap the work in one of
+ * these events and hand it to `Ext.register()`, which queues it on the
+ * executor. `Ext.run()` later dispatches on the `tag` field.
+ */
+
 import * as Window from '../window/window.js';
 import Meta from 'gi://Meta';
 
@@ -7,7 +15,7 @@ import type { Rectangle } from '../utils/rectangle.js';
 /** Type representing all possible events handled by the extension's system. */
 export type ExtEvent = GenericCallback | ManagedWindow | CreateWindow | GlobalEventTag;
 
-/** Eevnt with generic callback */
+/** Event with a generic callback */
 export interface GenericCallback {
     tag: 1;
     callback: () => void;
@@ -27,11 +35,13 @@ export interface CreateWindow {
     window: Meta.Window;
 }
 
+/** Event for a shell-wide change that is not tied to one window. */
 export interface GlobalEventTag {
     tag: 4;
     event: GlobalEvent;
 }
 
+/** Shell-wide changes that the extension reacts to. */
 export enum GlobalEvent {
     GtkShellChanged,
     GtkThemeChanged,
@@ -40,10 +50,12 @@ export enum GlobalEvent {
     OverviewHidden,
 }
 
+/** A queued move; the target rectangle is stored in `Ext.movements`. */
 export interface Movement {
     tag: 1;
 }
 
+/** A window state change, see `WindowEvent`. */
 export interface Basic {
     tag: 2;
     event: WindowEvent;
@@ -58,16 +70,22 @@ export enum WindowEvent {
     Fullscreen,
 }
 
+/** Creates a shell-wide event. */
 export function global(event: GlobalEvent): GlobalEventTag {
     return { tag: 4, event };
 }
 
+/**
+ * Queues a move of `window` to `rect`. The rectangle goes into
+ * `ext.movements`, so a later move of the same window replaces an earlier one
+ * that has not run yet.
+ */
 export function window_move(ext: Ext, window: Window.ShellWindow, rect: Rectangle): ManagedWindow {
     ext.movements.insert(window.entity, rect);
     return { tag: 2, window, kind: { tag: 1 } };
 }
 
-/** Utility function for creating the an ExtEvent */
+/** Creates an event for a state change of `window`. */
 export function window_event(window: Window.ShellWindow, event: WindowEvent): ManagedWindow {
     return { tag: 2, window, kind: { tag: 2, event } };
 }

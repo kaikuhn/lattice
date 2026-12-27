@@ -1,12 +1,19 @@
+/** Modal dialog that asks how to add a floating exception for a selected window. */
+
 import * as lib from '../utils/lib.js';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
+/**
+ * Dialog with the choices "Current Window Only", "This App's Windows" and
+ * "Cancel"; each button runs its callback and then `on_close`.
+ */
 export class AddExceptionDialog {
     dialog: any; // Using any because ModalDialog type is sometimes tricky
 
+    /** Builds the dialog; call `open()` to show it. */
     constructor(cancel: () => void, this_app: () => void, current_window: () => void, on_close: () => void) {
         this.dialog = new ModalDialog.ModalDialog({
             styleClass: 'modal-dialog lattice-modal',

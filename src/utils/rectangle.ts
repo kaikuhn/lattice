@@ -1,3 +1,6 @@
+/** Rectangle with mutable fields. Methods like `apply` and `clamp` change it in place; use `clone()` to keep the original. */
+/** Mutable rectangle stored as `[x, y, width, height]`. */
+
 export class Rectangle {
     array: [number, number, number, number];
 
@@ -5,6 +8,7 @@ export class Rectangle {
         this.array = array;
     }
 
+    /** Creates a rectangle from any object with `x`, `y`, `width` and `height`, e.g. a `Meta.Rectangle`. */
     static from_meta(meta: Rectangular): Rectangle {
         return new Rectangle([meta.x, meta.y, meta.width, meta.height]);
     }
@@ -41,6 +45,7 @@ export class Rectangle {
         this.array[3] = height;
     }
 
+    /** Adds `other` to each field. Used with the result of `diff`. */
     apply(other: Rectangle): this {
         this.x += other.x;
         this.y += other.y;
@@ -49,6 +54,7 @@ export class Rectangle {
         return this;
     }
 
+    /** Shrinks this rectangle so it does not extend beyond `other`. */
     clamp(other: Rectangular) {
         this.x = Math.max(other.x, this.x);
         this.y = Math.max(other.y, this.y);
@@ -70,6 +76,7 @@ export class Rectangle {
         return new Rectangle([this.array[0], this.array[1], this.array[2], this.array[3]]);
     }
 
+    /** True if `other` lies completely inside this rectangle. */
     contains(other: Rectangular): boolean {
         return (
             this.x <= other.x &&
@@ -79,6 +86,7 @@ export class Rectangle {
         );
     }
 
+    /** Field-wise difference `other - this`. */
     diff(other: Rectangular): Rectangle {
         return new Rectangle([
             other.x - this.x,
@@ -96,6 +104,7 @@ export class Rectangle {
         return `Rect(${[this.x, this.y, this.width, this.height]})`;
     }
 
+    /** True if both rectangles overlap by more than an edge. */
     intersects(other: Rectangular): boolean {
         return (
             this.x < other.x + other.width &&

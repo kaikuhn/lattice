@@ -1,3 +1,5 @@
+/** Background tint drawn behind the active-hint border. */
+
 import St from 'gi://St';
 
 /**
@@ -10,6 +12,7 @@ export class Tint {
 
     private last_style: string | null = null;
 
+    /** Creates the tint actor; it does not take input. */
     constructor() {
         this.actor = new St.Bin({
             style_class: 'lattice-tint-bg',

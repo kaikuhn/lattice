@@ -1,3 +1,13 @@
+/**
+ * Keyboard-driven window management, including the management mode.
+ *
+ * In management mode (entered with `enter`, usually Super+Enter) the
+ * directional keys move, resize and swap the focused window. With
+ * auto-tiling, moves and resizes change the tree directly. Otherwise an
+ * overlay shows the target rectangle on a grid, and `accept` moves the window
+ * there; `exit` cancels.
+ */
+
 import * as GrabOp from '../window/grab_op.js';
 import * as Lib from '../utils/lib.js';
 import * as Log from '../utils/log.js';
@@ -20,6 +30,7 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { ShellWindow } = window;
 
+/** Direction of a keyboard move, resize or swap. */
 export enum Direction {
     Left,
     Up,
@@ -27,6 +38,12 @@ export enum Direction {
     Down,
 }
 
+/**
+ * State and actions of keyboard window management. Owned by `Ext` as `ext.tiler`.
+ *
+ * `window` is the window being managed while management mode is active, and
+ * `null` otherwise.
+ */
 export class Tiler {
     private keybindings: object;
 
@@ -62,6 +79,7 @@ export class Tiler {
         };
     }
 
+    /** Toggles the orientation of the focused window's fork and keeps it focused. */
     toggle_orientation(ext: Ext) {
         const window = ext.focus_window();
         if (window && ext.auto_tiler) {
@@ -70,12 +88,14 @@ export class Tiler {
         }
     }
 
+    /** Toggles stacking for the focused window and moves the overlay along. */
     toggle_stacking(ext: Ext) {
         ext.auto_tiler?.toggle_stacking(ext);
         const win = ext.focus_window();
         if (win) this.overlay_watch(ext, win);
     }
 
+    /** Size of one grid cell on `monitor`, or `null` when the overlay is hidden. */
     rect(ext: Ext, monitor: Rectangle): Rectangle | null {
         if (!ext.overlay.visible) return null;
 
@@ -85,6 +105,11 @@ export class Tiler {
         return monitor_rect(monitor, columns, rows);
     }
 
+    /**
+     * Moves and resizes `overlay` by the given number of grid cells (`rect` is
+     * one cell) and snaps it to the grid. The change is dropped if the result
+     * would leave the monitors. Returns `this` so calls can be chained.
+     */
     change(overlay: Rectangular, rect: Rectangle, dx: number, dy: number, dw: number, dh: number): Tiler {
         const changed = new Rect.Rectangle([
             overlay.x + dx * rect.width,
@@ -160,6 +185,10 @@ export class Tiler {
         return this;
     }
 
+    /**
+     * Replaces the stack branch of `fork` with a new sub-fork holding `left` and
+     * `right`, and returns that fork. Used when a window leaves a stack sideways.
+     */
     unstack_from_fork(
         ext: Ext,
         stack: NodeStack,
@@ -192,6 +221,13 @@ export class Tiler {
         return new_fork[1];
     }
 
+    /**
+     * Moves the managed window one step in `direction`.
+     *
+     * With auto-tiling, `focus` picks the window or monitor to move onto and the
+     * tree is updated; at most two moves are queued so held keys do not pile up.
+     * Otherwise the overlay is moved by `x`, `y`, `w`, `h` grid cells.
+     */
     move(
         ext: Ext,
         window: Entity | null,
@@ -243,6 +279,7 @@ export class Tiler {
         }
     }
 
+    /** Takes `focused` out of a stack and places it next to the stack, on the side given by `direction`. */
     move_alongside_stack(
         ext: Ext,
         [fork, branch, is_left]: [Fork, Node.Node, boolean],
@@ -320,6 +357,11 @@ export class Tiler {
         this.overlay_watch(ext, focused);
     }
 
+    /**
+     * Moves `focused` within or out of its stack. Left and right move it between
+     * tabs and detach it at the ends (or always, with `force_detach`); up and
+     * down detach it above or below the stack. A stack of one is simply unstacked.
+     */
     move_from_stack(
         ext: Ext,
         [fork, branch, is_left]: [Fork, Node.Node, boolean],
@@ -418,6 +460,11 @@ export class Tiler {
         }
     }
 
+    /**
+     * Applies two resize steps to the managed window by changing the split
+     * ratios of its forks, then re-arranges the workspace. `callback` adjusts the
+     * rectangle for each step and returns `true` to skip it.
+     */
     move_auto_(
         ext: Ext,
         mov1: Rectangle,
@@ -474,6 +521,7 @@ export class Tiler {
         }
     }
 
+    /** After pending events have run, moves the overlay to `window` and focuses it. */
     overlay_watch(ext: Ext, window: window.ShellWindow) {
         ext.register_fn(() => {
             if (window) {
@@ -483,6 +531,7 @@ export class Tiler {
         });
     }
 
+    /** Calls `callback` with the managed window's monitor work area and the grid cell size. */
     rect_by_active_area(ext: Ext, callback: (monitor: Rectangle, area: Rectangle) => void) {
         if (this.window) {
             const monitor_id = ext.monitors.get(this.window);
@@ -497,6 +546,7 @@ export class Tiler {
         }
     }
 
+    /** Resizes the managed window in `direction` by one grid step, kept within the work area. */
     resize_auto(ext: Ext, direction: Direction) {
         let mov1: [number, number, number, number], mov2: [number, number, number, number];
 
@@ -531,6 +581,14 @@ export class Tiler {
         });
     }
 
+    /**
+     * Moves `focused` onto `move_to` in the tree.
+     *
+     * If `move_to` is a window in a stack, `focused` joins the stack. If both are
+     * siblings, they swap places. Otherwise `focused` is attached next to
+     * `move_to`. If `move_to` is a monitor index, `focused` moves to that
+     * monitor's tree on the active workspace.
+     */
     move_auto(
         ext: Ext,
         focused: window.ShellWindow,
@@ -611,6 +669,7 @@ export class Tiler {
         }
     }
 
+    /** Moves the window left, onto the next window or monitor in that direction. */
     move_left(ext: Ext, window?: Entity) {
         this.move(
             ext,
@@ -624,6 +683,7 @@ export class Tiler {
         );
     }
 
+    /** Moves the window down, onto the next window or monitor in that direction. */
     move_down(ext: Ext, window?: Entity) {
         this.move(
             ext,
@@ -637,6 +697,7 @@ export class Tiler {
         );
     }
 
+    /** Moves the window up, onto the next window or monitor in that direction. */
     move_up(ext: Ext, window?: Entity) {
         this.move(
             ext,
@@ -650,6 +711,7 @@ export class Tiler {
         );
     }
 
+    /** Moves the window right, onto the next window or monitor in that direction. */
     move_right(ext: Ext, window?: Entity) {
         this.move(
             ext,
@@ -663,6 +725,7 @@ export class Tiler {
         );
     }
 
+    /** Resizes the managed window. Tiled windows change the tree; floating windows resize the overlay. */
     resize(ext: Ext, direction: Direction) {
         if (!this.window) return;
         this.resizing_window = true;
@@ -696,6 +759,7 @@ export class Tiler {
         this.resizing_window = false;
     }
 
+    /** Marks `selector` as the swap target and shows the overlay on it. The swap happens on `accept`. */
     swap(ext: Ext, selector: window.ShellWindow | null) {
         if (selector) {
             ext.set_overlay(selector.rect());
@@ -703,6 +767,7 @@ export class Tiler {
         }
     }
 
+    /** Moves the swap target one window to the left. */
     swap_left(ext: Ext) {
         if (this.swap_window) {
             ext.windows.with(this.swap_window, (window) => {
@@ -713,6 +778,7 @@ export class Tiler {
         }
     }
 
+    /** Moves the swap target one window down. */
     swap_down(ext: Ext) {
         if (this.swap_window) {
             ext.windows.with(this.swap_window, (window) => {
@@ -723,6 +789,7 @@ export class Tiler {
         }
     }
 
+    /** Moves the swap target one window up. */
     swap_up(ext: Ext) {
         if (this.swap_window) {
             ext.windows.with(this.swap_window, (window) => {
@@ -733,6 +800,7 @@ export class Tiler {
         }
     }
 
+    /** Moves the swap target one window to the right. */
     swap_right(ext: Ext) {
         if (this.swap_window) {
             ext.windows.with(this.swap_window, (window) => {
@@ -743,6 +811,10 @@ export class Tiler {
         }
     }
 
+    /**
+     * Enters management mode for the focused window: shows the overlay and
+     * replaces the focus keybindings with the management keybindings.
+     */
     enter(ext: Ext) {
         if (!this.window) {
             const win = ext.focus_window();
@@ -769,6 +841,10 @@ export class Tiler {
         }
     }
 
+    /**
+     * Applies the result of management mode and leaves it: swaps with the swap
+     * target if one was chosen, otherwise moves the window to the overlay.
+     */
     accept(ext: Ext) {
         if (this.window) {
             const meta = ext.windows.get(this.window);
@@ -809,6 +885,7 @@ export class Tiler {
         this.exit(ext);
     }
 
+    /** Leaves management mode without applying anything, and restores the focus keybindings. */
     exit(ext: Ext) {
         this.queue.clear();
 
@@ -824,6 +901,7 @@ export class Tiler {
         }
     }
 
+    /** Snaps a floating window to the grid of its monitor. */
     snap(ext: Ext, win: window.ShellWindow) {
         const mon_geom = ext.monitor_work_area(win.meta.get_monitor());
         if (mon_geom) {
@@ -839,6 +917,10 @@ export class Tiler {
     }
 }
 
+/**
+ * Finds the nearest monitor in `direction` from the window's monitor.
+ * Returns its index and work area, or `null` if there is none.
+ */
 export function locate_monitor(
     win: window.ShellWindow,
     direction: Meta.DisplayDirection,
@@ -891,6 +973,7 @@ export function locate_monitor(
     return next ? [next[0], next[2]] : null;
 }
 
+/** One grid cell of `monitor`. Ultrawide monitors get cells half as wide (or half as high when rotated). */
 function monitor_rect(monitor: Rectangle, columns: number, rows: number): Rectangle {
     let tile_width = monitor.width / columns;
     let tile_height = monitor.height / rows;
@@ -908,6 +991,11 @@ function monitor_rect(monitor: Rectangle, columns: number, rows: number): Rectan
     return new Rect.Rectangle([monitor.x, monitor.y, tile_width, tile_height]);
 }
 
+/**
+ * Returns a function that picks the target of a keyboard move: the next
+ * window in that direction, or the next monitor if it lies in between or no
+ * window was found.
+ */
 function move_window_or_monitor(
     ext: Ext,
     method: (ext: Ext, window: window.ShellWindow | null) => window.ShellWindow | null,
@@ -937,6 +1025,7 @@ function move_window_or_monitor(
     };
 }
 
+/** Work areas of all monitors that overlap `rect`, smallest first. */
 function tile_monitors(rect: Rectangle): Array<Rectangle> {
     const total_size = (a: Rectangle, b: Rectangle): number => a.width * a.height - b.width * b.height;
 

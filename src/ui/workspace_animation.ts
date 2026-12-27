@@ -1,3 +1,12 @@
+/**
+ * Custom workspace switch animation.
+ *
+ * The wallpaper stays still while the windows slide, instead of sliding
+ * along with them. With the `swing` style, the slide overshoots slightly
+ * and settles back. Patches several methods of GNOME Shell's
+ * `workspaceAnimation.js`; `disable()` restores them.
+ */
+
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -5,11 +14,15 @@ import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAni
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as log from '../utils/log.js';
 
+/** Workspace switch animation styles. */
 export type AnimationStyle = 'slide' | 'swing' | 'none';
 
+/** How far the swing overshoots, as a fraction of the distance moved. */
 const SWING_OVERSHOOT = 0.12;
+/** Share of the animation time spent reaching the overshoot. */
 const SWING_OVERSHOOT_FRACTION = 0.55;
 
+/** Installs and removes the workspace animation patches. */
 export class WorkspaceAnimationManager {
     private _style: AnimationStyle;
 
@@ -24,6 +37,10 @@ export class WorkspaceAnimationManager {
         this._style = style;
     }
 
+    /**
+     * Installs the patches. Returns `false` if the GNOME Shell version lacks the
+     * patched classes, in which case nothing is changed.
+     */
     enable(): boolean {
         if (typeof this._origCreateBackground !== 'function') {
             log.warn('WorkspaceAnimationManager: WorkspaceBackground is unavailable; animation disabled');
@@ -49,6 +66,7 @@ export class WorkspaceAnimationManager {
         return true;
     }
 
+    /** Restores all patched methods and destroys the cached backgrounds. */
     disable(): void {
         (WorkspaceAnimation as any).WorkspaceBackground.prototype._createBackground = this._origCreateBackground;
         (WorkspaceAnimation as any).MonitorGroup.prototype.ease_property = this._origEaseProperty;
@@ -68,6 +86,7 @@ export class WorkspaceAnimationManager {
         this._destroyWarmManagers();
     }
 
+    /** Changes the style, reinstalling the patches if they are active. */
     setStyle(style: AnimationStyle): void {
         if (style === this._style) return;
         const wasEnabled = this.isEnabled;
@@ -80,10 +99,15 @@ export class WorkspaceAnimationManager {
         return this._style;
     }
 
+    /** True while the patches are installed. */
     get isEnabled(): boolean {
         return this._monitorsChangedId !== 0;
     }
 
+    /**
+     * Creates a hidden background per monitor in advance, so the first
+     * workspace switch does not have to load the wallpaper.
+     */
     private _warmBackgrounds(): void {
         this._destroyWarmManagers();
 
@@ -109,6 +133,7 @@ export class WorkspaceAnimationManager {
         }
     }
 
+    /** Destroys the backgrounds created by `_warmBackgrounds`. */
     private _destroyWarmManagers(): void {
         for (const { container, manager } of this._warmManagers.values()) {
             manager.destroy();
@@ -117,6 +142,7 @@ export class WorkspaceAnimationManager {
         this._warmManagers.clear();
     }
 
+    /** Wraps `WorkspaceGroup._syncStacking` so an error inside it is logged instead of breaking the animation. */
     private _patchSyncStackingGuard(): void {
         const proto = (WorkspaceAnimation as any).WorkspaceGroup.prototype;
         this._origSyncStacking = proto._syncStacking;
@@ -131,6 +157,10 @@ export class WorkspaceAnimationManager {
         };
     }
 
+    /**
+     * Replaces the progress easing with a two-step animation: overshoot past the
+     * target, then settle back to it.
+     */
     private _patchSwing(): void {
         const original = this._origEaseProperty;
 
@@ -177,6 +207,10 @@ export class WorkspaceAnimationManager {
         };
     }
 
+    /**
+     * Puts a static copy of the wallpaper behind each monitor's switch
+     * animation, so only the windows move.
+     */
     private _patchStaticBackground(): void {
         const origPrepare = this._origPrepareWorkspaceSwitch;
         const warmManagers = this._warmManagers;

@@ -1,3 +1,13 @@
+/**
+ * Custom animations for opening, closing, minimizing and moving windows.
+ *
+ * Replaces the corresponding methods of GNOME Shell's window manager. With
+ * the `default` style, GNOME's own animations run. With the other styles the
+ * extension runs its own animations; it then has to report finished effects
+ * to the compositor itself and dim the parents of attached dialogs, which
+ * GNOME would otherwise do.
+ */
+
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
@@ -7,6 +17,7 @@ export type WindowAnimationStyle = 'default' | 'hyprland' | 'glide';
 
 type EffectKind = 'map' | 'destroy' | 'minimize' | 'unminimize';
 
+/** Window types that get the custom animations. */
 const ANIMATABLE_TYPES = [
     Meta.WindowType.NORMAL,
     Meta.WindowType.DIALOG,
@@ -20,6 +31,7 @@ const DIM_BRIGHTNESS = -0.3;
 const DIM_TIME = 500;
 const UNDIM_TIME = 250;
 
+/** Darkens a window while it has an attached modal dialog. */
 class WindowDimmer {
     private _actor: any;
     private _effect: any;
@@ -27,6 +39,7 @@ class WindowDimmer {
     private _dimFactor = 0;
     private _timeline: any = null;
 
+    /** Adds the brightness effect to `actor`, initially off. */
     constructor(actor: any) {
         this._actor = actor;
         this._effect = new Clutter.BrightnessContrastEffect();
@@ -38,6 +51,7 @@ class WindowDimmer {
         this._effect.enabled = this._enabled && this._dimFactor > 0;
     }
 
+    /** Allows or forbids dimming; the effect is only active while dimmed and allowed. */
     setEnabled(enabled: boolean): void {
         this._enabled = enabled;
         this._syncEnabled();
@@ -70,6 +84,7 @@ class WindowDimmer {
         timeline.start();
     }
 
+    /** Removes the effect from the actor. */
     destroy(): void {
         this._timeline?.stop();
         this._timeline = null;
@@ -78,6 +93,7 @@ class WindowDimmer {
     }
 }
 
+/** Installs and removes the window animation patches. Owned by `Ext` as `ext.window_animation_handler`. */
 export class WindowAnimationManager {
     private _style: WindowAnimationStyle;
     private _duration: number;
@@ -93,6 +109,7 @@ export class WindowAnimationManager {
     private _dimmers: Map<any, WindowDimmer> = new Map();
     private _dimmedWindows: Set<any> = new Set();
 
+    /** `duration` is the base animation time in milliseconds. */
     constructor(style: WindowAnimationStyle = 'default', duration: number = 300) {
         this._style = style;
         this._duration = duration;
@@ -103,6 +120,11 @@ export class WindowAnimationManager {
         this._origUnminimizeWindow = null;
     }
 
+    /**
+     * Replaces `_mapWindow`, `_destroyWindow`, `_minimizeWindow` and
+     * `_unminimizeWindow` of `Main.wm`. Each falls back to the original for the
+     * `default` style, during a workspace swipe, or for windows that are not animated.
+     */
     enable(): void {
         const wm = Main.wm as any;
         const shellwm = wm._shellwm;
@@ -259,6 +281,7 @@ export class WindowAnimationManager {
         };
     }
 
+    /** Restores the original methods and removes all dimming effects. */
     disable(): void {
         const wm = Main.wm as any;
 
@@ -324,6 +347,7 @@ export class WindowAnimationManager {
         return actor.meta_window.get_window_type();
     }
 
+    /** The dimmer of `actor`, created on first use. */
     private _getDimmer(actor: any): WindowDimmer | null {
         if (!Meta.prefs_get_attach_modal_dialogs()) return null;
 
@@ -336,6 +360,7 @@ export class WindowAnimationManager {
         return dimmer;
     }
 
+    /** True if `window` has an attached modal dialog other than `ignoreWindow`. */
     private _hasAttachedDialogs(window: any, ignoreWindow?: any): boolean {
         let count = 0;
         window.foreach_transient((win: any) => {
@@ -364,10 +389,12 @@ export class WindowAnimationManager {
         dimmer?.animateTo(shouldDim ? 1.0 : 0.0, shouldDim ? DIM_TIME : UNDIM_TIME);
     }
 
+    /** Changes the animation style; takes effect with the next animation. */
     setStyle(style: WindowAnimationStyle): void {
         this._style = style;
     }
 
+    /** Changes the base animation time in milliseconds. */
     setDuration(duration: number): void {
         this._duration = duration;
     }
@@ -376,6 +403,11 @@ export class WindowAnimationManager {
         return this._style;
     }
 
+    /**
+     * Moves a window with an animation. `commit` performs the actual move; the
+     * actor is then offset back to its old position and eased to the new one.
+     * Resizes are not animated.
+     */
     applyMove(actor: Clutter.Actor, x: number, y: number, width: number, height: number, commit: () => void, skipAnim: boolean = false): void {
         actor.remove_transition('translation-x');
         actor.remove_transition('translation-y');
@@ -405,6 +437,7 @@ export class WindowAnimationManager {
         });
     }
 
+    /** Start state and easing for the open animation of the current style. */
     private _getMapParams() {
         if (this._style === 'glide') {
             return {
@@ -423,6 +456,7 @@ export class WindowAnimationManager {
         };
     }
 
+    /** End state and easing for the close animation of the current style. */
     private _getDestroyParams() {
         if (this._style === 'glide') {
             return {

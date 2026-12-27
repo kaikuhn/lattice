@@ -1,9 +1,20 @@
+/**
+ * Typed access to the extension's GSettings (`org.gnome.shell.extensions.lattice`)
+ * and to the GNOME settings the extension reads.
+ *
+ * Each setting has a getter named after its key and, where needed, a
+ * `set_` method. The keys are defined in
+ * `schemas/org.gnome.shell.extensions.lattice.gschema.xml`.
+ */
+
 import Gio from 'gi://Gio';
 import { get_current_path } from '../utils/paths.js';
 import * as utils from '../utils/utils.js';
 
+/** Theme names that count as dark when they contain one of these words. */
 const DARK = ['dark', 'adapta', 'plata', 'dracula'];
 
+/** GNOME accent color names mapped to their RGBA values. */
 const ACCENT_COLOR_MAP: Record<string, string> = {
     'blue': 'rgba(53, 132, 228, 1)',
     'teal': 'rgba(33, 144, 175, 1)',
@@ -19,6 +30,7 @@ const ACCENT_COLOR_MAP: Record<string, string> = {
 // Use Gio.Settings directly as our Settings type
 type Settings = Gio.Settings;
 
+/** Opens an installed schema by ID, or returns `null` if it is not installed. */
 function settings_new_id(schema_id: string): Settings | null {
     const defaultSource = Gio.SettingsSchemaSource.get_default();
     if (defaultSource && defaultSource.lookup(schema_id, true)) {
@@ -34,6 +46,11 @@ function settings_new_id(schema_id: string): Settings | null {
     return null;
 }
 
+/**
+ * Opens a schema from the extension's own `schemas` directory, falling back
+ * to the system schemas. Throws if the schema cannot be found, since the
+ * extension cannot run without its settings.
+ */
 function settings_new_schema(schema: string): Settings {
     const GioSSS = Gio.SettingsSchemaSource;
     const schemaDir = Gio.File.new_for_path(get_current_path()).get_child('schemas');
@@ -117,6 +134,15 @@ const PANEL_TOP_GAP = 'panel-top-gap';
 
 
 
+/**
+ * Typed wrapper around the extension's and GNOME's settings. Owned by `Ext` as `ext.settings`.
+ *
+ * - `ext`: the extension's own settings,
+ * - `int`: `org.gnome.desktop.interface` (theme, accent color),
+ * - `mutter`: `org.gnome.mutter` (workspace and focus behavior),
+ * - `shell`: the user-theme extension's settings, if installed,
+ * - `wm`: `org.gnome.desktop.wm.preferences` (title bar buttons).
+ */
 export class ExtensionSettings {
     ext: Settings = settings_new_schema('org.gnome.shell.extensions.lattice');
     int: Settings | null = settings_new_id('org.gnome.desktop.interface');
@@ -159,6 +185,7 @@ export class ExtensionSettings {
         return this.ext.get_uint(GAP_OUTER);
     }
 
+    /** The GNOME accent color as RGBA, or the default blue if it is not available. */
     get_system_accent_color(): string {
         if (!this.int) return DEFAULT_RGBA_COLOR;
 
@@ -174,6 +201,7 @@ export class ExtensionSettings {
         return DEFAULT_RGBA_COLOR;
     }
 
+    /** The active-hint color. `auto` or an invalid value falls back to the system accent color. */
     hint_color_rgba() {
         const rgba = this.ext.get_string(HINT_COLOR_RGBA);
 
@@ -190,6 +218,7 @@ export class ExtensionSettings {
         return rgba;
     }
 
+    /** Name of the current shell or GTK theme. */
     theme(): string {
         return this.shell ? this.shell.get_string('name') : this.int ? this.int.get_string('gtk-theme') : 'Adwaita';
     }
@@ -275,6 +304,7 @@ export class ExtensionSettings {
         return this.ext.get_uint(ACTIVE_HINT_OVERLAY_OPACITY);
     }
 
+    /** The overlay tint color, or `auto` to derive it from the hint color. */
     active_hint_overlay_color_rgba(): string {
         const rgba = this.ext.get_string(ACTIVE_HINT_OVERLAY_COLOR_RGBA);
 
@@ -449,6 +479,7 @@ export class ExtensionSettings {
         this.ext.set_uint(GAP_OUTER, gap);
     }
 
+    /** Stores the active-hint color; invalid values reset it to the default. */
     set_hint_color_rgba(rgba: string) {
         const valid_color = utils.isValidColor(rgba);
 
@@ -521,6 +552,7 @@ export class ExtensionSettings {
         this.ext.set_uint(ACTIVE_HINT_OVERLAY_OPACITY, set);
     }
 
+    /** Stores the overlay tint color; invalid values reset it to `auto`. */
     set_active_hint_overlay_color_rgba(rgba: string) {
         const valid_color = utils.isValidColor(rgba);
 
@@ -604,6 +636,7 @@ export class ExtensionSettings {
 
 
 
+    /** Resets every key of the extension's schema to its default. */
     reset_all() {
         const keys = this.ext.list_keys();
         keys.forEach((key) => this.ext.reset(key));

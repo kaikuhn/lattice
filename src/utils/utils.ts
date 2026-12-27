@@ -1,3 +1,5 @@
+/** Helpers for files, subprocesses, signals and colors. */
+
 import * as result from './result.js';
 import * as error from './error.js';
 import * as log from './log.js';
@@ -8,19 +10,23 @@ import GObject from 'gi://GObject';
 const { Ok, Err } = result;
 const { Error } = error;
 
+/** True when running in a Wayland session. */
 export function is_wayland(): boolean {
     // GNOME 48+ runs exclusively as a Wayland compositor; XDG_SESSION_TYPE is the canonical way to distinguish a Wayland session from XWayland/X11.
     return GLib.getenv('XDG_SESSION_TYPE') === 'wayland';
 }
 
+/** Temporarily stops `signal` on `object` from calling its handler. */
 export function block_signal(object: GObject.Object, signal: SignalID) {
     GObject.signal_handler_block(object, signal);
 }
 
+/** Undoes `block_signal`. */
 export function unblock_signal(object: GObject.Object, signal: SignalID) {
     GObject.signal_handler_unblock(object, signal);
 }
 
+/** Reads a file asynchronously. Never rejects; failures come back as `Err`. */
 export function read_to_string(path: string): Promise<result.Result<string, error.Error>> {
     const file = Gio.File.new_for_path(path);
     return new Promise((resolve) => {
@@ -39,6 +45,7 @@ export function read_to_string(path: string): Promise<result.Result<string, erro
     });
 }
 
+/** Replaces the contents of a file asynchronously. Never rejects; failures come back as `Err`. */
 export function write_string(path: string, contents: string): Promise<result.Result<void, error.Error>> {
     const file = Gio.File.new_for_path(path);
     const bytes = new TextEncoder().encode(contents);
@@ -54,12 +61,14 @@ export function write_string(path: string, contents: string): Promise<result.Res
     });
 }
 
+/** Removes a GLib source if `id` is set. Returns whether something was removed. */
 export function source_remove(id: number | null): boolean {
     if (id === null || id <= 0) return false;
     GLib.source_remove(id);
     return true;
 }
 
+/** True if a file exists at `path`. */
 export function exists(path: string): boolean {
     return Gio.File.new_for_path(path).query_exists(null);
 }
@@ -124,6 +133,7 @@ export function async_process(argv: Array<string>, input = null, cancellable: nu
     });
 }
 
+/** Handles of a child process started by `async_process_ipc`. */
 export type AsyncIPC = {
     child: any;
     stdout: any;
@@ -131,6 +141,11 @@ export type AsyncIPC = {
     cancellable: any;
 };
 
+/**
+ * Starts a child process with pipes for line-based communication in both
+ * directions. The cancellable is triggered when the child exits, which stops
+ * pending reads. Returns `null` if the process could not be started.
+ */
 export function async_process_ipc(argv: Array<string>): AsyncIPC | null {
     const { SubprocessLauncher, SubprocessFlags } = Gio;
 
@@ -167,6 +182,7 @@ export function async_process_ipc(argv: Array<string>): AsyncIPC | null {
     return { child, stdin, stdout, cancellable };
 }
 
+/** True if both maps have the same keys with strictly equal values. */
 export function map_eq<K, V>(map1: Map<K, V>, map2: Map<K, V>) {
     if (map1.size !== map2.size) {
         return false;

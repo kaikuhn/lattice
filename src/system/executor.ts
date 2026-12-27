@@ -1,3 +1,11 @@
+/**
+ * Executors that run queued work from the GLib main loop.
+ *
+ * GNOME Shell runs everything on one thread. Work triggered by signals is
+ * queued here and run later, so a burst of signals does not do the same work
+ * many times in a row and nothing runs in the middle of a redraw.
+ */
+
 import * as Ecs from '../core/ecs.js';
 
 import * as Lib from '../utils/lib.js';
@@ -5,11 +13,12 @@ import * as log from '../utils/log.js';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
+/** Something that can queue an event for a system and run it later. */
 export interface Executor<T> {
     wake<S extends Ecs.System<T>>(system: S, event: T): void;
 }
 
-/** Glib-based event executor */
+/** Runs the extension's events (see `core/events.ts`) in the order they were queued. */
 export class GLibExecutor<T> implements Executor<T> {
     #event_loop: SignalID | null = null;
     #events: Array<T> = [];
@@ -55,6 +64,7 @@ export class GLibExecutor<T> implements Executor<T> {
         }
     }
 
+    /** Cancels the loop and drops all queued events. Called on disable. */
     stop(): void {
         if (this.#event_loop !== null) {
             // Use the matching removal fn: later_remove for laters, source_remove for idle.
@@ -69,6 +79,10 @@ export class GLibExecutor<T> implements Executor<T> {
     }
 }
 
+/**
+ * Applies a function to each item of an iterable, one item every `delay` ms.
+ * Used to spread out window migrations after a monitor change.
+ */
 export class OnceExecutor<X, T extends Iterable<X>> {
     #iterable: T;
     #signal: SignalID | null = null;
@@ -77,6 +91,10 @@ export class OnceExecutor<X, T extends Iterable<X>> {
         this.#iterable = iterable;
     }
 
+    /**
+     * Starts processing. `apply` returns `true` to continue with the next item;
+     * `then` runs one `delay` after the last item. Restarts if already running.
+     */
     start(delay: number, apply: (v: X) => boolean, then?: () => void) {
         this.stop();
 
@@ -122,6 +140,10 @@ export class OnceExecutor<X, T extends Iterable<X>> {
     }
 }
 
+/**
+ * A queue of values with an optional timer that takes them one by one.
+ * `Tiler` uses it to queue keyboard moves.
+ */
 export class ChannelExecutor<X> {
     #channel: Array<X> = [];
 
@@ -139,6 +161,7 @@ export class ChannelExecutor<X> {
         this.#channel.push(v);
     }
 
+    /** Takes one value every `delay` ms and passes it to `apply`, until `apply` returns `false`. */
     start(delay: number, apply: (v: X) => boolean) {
         this.stop();
 

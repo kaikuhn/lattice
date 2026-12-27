@@ -1,3 +1,16 @@
+/**
+ * Nodes of the tiling tree.
+ *
+ * Every branch of a `Fork` holds a `Node`, which is one of:
+ * - a fork: a nested split, looked up in `Forest.forks`,
+ * - a window: a single tiled window,
+ * - a stack: several windows sharing one area, shown with tabs. Its `idx`
+ *   points into `Forest.stacks`, where the tab widgets live.
+ *
+ * The `stack_*` functions keep a stack node's entity list and its `Stack`
+ * widget in sync.
+ */
+
 import * as Ecs from '../core/ecs.js';
 
 import type { Forest } from './forest.js';
@@ -8,7 +21,7 @@ import type { Stack } from './stack.js';
 import { TAB_HEIGHT } from './stack.js';
 import { ShellWindow } from '../window/window.js';
 
-/** A node is either a fork a window */
+/** The three kinds of tree nodes; the numbers match the `kind` field of `NodeADT`. */
 export enum NodeKind {
     FORK = 1,
     WINDOW = 2,
@@ -32,6 +45,10 @@ export interface NodeWindow {
     entity: Entity;
 }
 
+/**
+ * Identifies this node as a stack of windows that share one area.
+ * `entities` is in tab order; `rect` is the window area below the tab bar.
+ */
 export interface NodeStack {
     kind: 3;
     idx: number;
@@ -39,11 +56,13 @@ export interface NodeStack {
     rect: Rectangle | null;
 }
 
+/** Removes the window at `idx` from both the node and the tab widget. */
 function stack_detach(node: NodeStack, stack: Stack, idx: number) {
     node.entities.splice(idx, 1);
     stack.remove_by_pos(idx);
 }
 
+/** Position of `entity` in the stack, or `null` if it is not in it. */
 export function stack_find(node: NodeStack, entity: Entity): null | number {
     let idx = 0;
     while (idx < node.entities.length) {
@@ -56,7 +75,7 @@ export function stack_find(node: NodeStack, entity: Entity): null | number {
     return null;
 }
 
-/** Move the window in a stack to the left, and detach if it it as the end. */
+/** Moves a window one tab to the left. At the first tab it is detached from the stack instead; returns `false` in that case. */
 export function stack_move_left(ext: Ext, forest: Forest, node: NodeStack, entity: Entity): boolean {
     const stack = forest.stacks.get(node.idx);
     if (!stack) return false;
@@ -83,7 +102,7 @@ export function stack_move_left(ext: Ext, forest: Forest, node: NodeStack, entit
     return false;
 }
 
-/** Move the window in a stack to the right, and detach if it is at the end. */
+/** Moves a window one tab to the right. At the last tab it is detached from the stack instead; returns `false` in that case. */
 export function stack_move_right(ext: Ext, forest: Forest, node: NodeStack, entity: Entity): boolean {
     const stack = forest.stacks.get(node.idx);
     if (!stack) return false;
@@ -111,6 +130,7 @@ export function stack_move_right(ext: Ext, forest: Forest, node: NodeStack, enti
     return moved;
 }
 
+/** Swaps the window shown in the stack's tab widget for `window`. */
 export function stack_replace(ext: Ext, node: NodeStack, window: ShellWindow) {
     if (!ext.auto_tiler) return;
 
@@ -129,12 +149,14 @@ export function stack_remove(forest: Forest, node: NodeStack, entity: Entity): n
     return idx;
 }
 
+/** Swaps two positions in the stack's entity list. */
 function stack_swap(node: NodeStack, from: number, to: number) {
     const tmp = node.entities[from];
     node.entities[from] = node.entities[to];
     node.entities[to] = tmp;
 }
 
+/** The data of a node, distinguished by `kind`. */
 export type NodeADT = NodeFork | NodeWindow | NodeStack;
 
 /** A tiling node may either refer to a window entity, or another fork entity */
@@ -156,6 +178,7 @@ export class Node {
         return new Node({ kind: NodeKind.WINDOW, entity });
     }
 
+    /** Create a stack variant of a `Node` with one window. `idx` is the stack's index in `Forest.stacks`. */
     static stacked(window: Entity, idx: number): Node {
         const node = new Node({
             kind: NodeKind.STACK,
@@ -205,7 +228,7 @@ export class Node {
         return this.inner.kind === 2 && Ecs.entity_eq(this.inner.entity, entity);
     }
 
-    /** Calculates the future arrangement of windows in this node */
+    /** Computes the target area of every window in this node and reports it to `record`. Nothing is moved yet. For stacks, the tab bar height is taken off the top and the stack is queued for a tab update. */
     measure(
         tiler: Forest,
         ext: Ext,
