@@ -4,7 +4,9 @@
  * windows at their real positions, so it always matches the tiled desktop,
  * unlike GNOME's overview, which lays windows out on its own. Clicking a
  * miniature switches to its workspace; dragging a window onto another miniature
- * moves the window there, and Lattice tiles it.
+ * moves the window there, and Lattice tiles it. Dropping it on the trash zone
+ * that appears during a drag closes it, and so does a right-click unless the
+ * user turned that off.
  *
  * The miniatures slide in from the left edge over the desktop when a shortcut
  * is pressed, and can be shown as a permanent column on the left instead. That
@@ -27,6 +29,7 @@ const SIDEBAR_FRACTION = 0.1; // Width of the permanent column, of the monitor w
 const SLIDE_TIME = 200; // ms
 const SPACING = 12;
 const MINIATURE_RADIUS = 8;
+const TRASH_HEIGHT = 64;
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
 
 const wom = (global as any).workspace_manager;
@@ -35,15 +38,17 @@ const wom = (global as any).workspace_manager;
  * GNOME 49 and later handle clicks with Clutter gestures. GNOME 48 has none, and
  * its drag code lets the button release through when no drag started.
  */
-function on_click(actor: Clutter.Actor, callback: () => void) {
+function on_click(actor: Clutter.Actor, callback: () => void, button: number = Clutter.BUTTON_PRIMARY) {
     const ClickGesture = (Clutter as any).ClickGesture;
     if (ClickGesture) {
         const gesture = new ClickGesture();
+        // The default, 0, would recognize any button.
+        gesture.required_button = button;
         gesture.connect('recognize', callback);
         actor.add_action(gesture);
     } else {
         actor.connect('button-release-event', (_actor: Clutter.Actor, event: Clutter.Event) => {
-            if (event.get_button() !== Clutter.BUTTON_PRIMARY) return Clutter.EVENT_PROPAGATE;
+            if (event.get_button() !== button) return Clutter.EVENT_PROPAGATE;
             callback();
             return Clutter.EVENT_STOP;
         });
@@ -87,6 +92,18 @@ export class WorkspaceView {
     private update_id = 0;
     private dragging = false;
     private update_after_drag = false;
+    private trash: St.Widget[] = []; // The trash zones, shown only during a drag
+
+    /** Highlights a trash zone while a window is dragged over it. */
+    private drag_monitor = {
+        dragMotion: (event: any) => {
+            for (const zone of this.trash) {
+                if (zone.contains(event.targetActor)) zone.add_style_pseudo_class('drop');
+                else zone.remove_style_pseudo_class('drop');
+            }
+            return DND.DragMotionResult.CONTINUE;
+        },
+    };
 
     constructor(ext: Ext) {
         this.ext = ext;
@@ -123,6 +140,7 @@ export class WorkspaceView {
         Main.layoutManager.disconnectObject(this);
         Main.overview.disconnectObject(this);
         this.untrack();
+        DND.removeDragMonitor(this.drag_monitor);
         if (this.update_id) {
             later_remove(this.update_id);
             this.update_id = 0;
@@ -255,6 +273,7 @@ export class WorkspaceView {
         }
 
         this.untrack();
+        this.trash = [];
 
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor || (!this.overlay && !this.sidebar)) return;
@@ -288,11 +307,14 @@ export class WorkspaceView {
         }
     }
 
-    /** Stacks one miniature per workspace in `parent`, shrinking them when they do not all fit in `height`. */
+    /**
+     * Stacks one miniature per workspace in `parent`, shrinking them when they do
+     * not all fit in `height`, and puts the hidden trash zone at the bottom.
+     */
     private fill_column(parent: St.Widget, width: number, height: number, clicked: (index: number) => void) {
         const area = wom.get_active_workspace().get_work_area_for_monitor(Main.layoutManager.primaryMonitor!.index);
         const n = wom.get_n_workspaces();
-        const fit = ((height - SPACING) / n - SPACING) * area.width / area.height;
+        const fit = ((height - TRASH_HEIGHT - SPACING) / n - SPACING) * area.width / area.height;
         const w = Math.round(Math.min(width, fit));
 
         let y = SPACING;
@@ -302,6 +324,31 @@ export class WorkspaceView {
             parent.add_child(actor);
             y += actor.height + SPACING;
         }
+
+        const trash = new St.Bin({
+            style_class: 'lattice-trash',
+            reactive: true,
+            visible: false,
+            x: SPACING,
+            y: height - SPACING - TRASH_HEIGHT,
+            width,
+            height: TRASH_HEIGHT,
+            child: new St.Icon({ icon_name: 'user-trash-symbolic', icon_size: 24 }),
+        });
+        (trash as any)._delegate = {
+            handleDragOver: (source: any) => source?.meta_window
+                ? DND.DragMotionResult.MOVE_DROP
+                : DND.DragMotionResult.CONTINUE,
+            acceptDrop: (source: any) => {
+                const w: Meta.Window | undefined = source?.meta_window;
+                if (!w) return false;
+                // Asks the app to close, like the close button; it may ask about unsaved work.
+                w.delete(global.get_current_time());
+                return true;
+            },
+        };
+        parent.add_child(trash);
+        this.trash.push(trash);
     }
 
     /**
@@ -401,10 +448,17 @@ export class WorkspaceView {
         });
         draggable.connect('drag-begin', () => {
             this.dragging = true;
+            for (const zone of this.trash) zone.show();
+            DND.addDragMonitor(this.drag_monitor);
         });
         // Also emitted after a cancelled drag, once the window has slid back.
         draggable.connect('drag-end', () => {
             this.dragging = false;
+            DND.removeDragMonitor(this.drag_monitor);
+            for (const zone of this.trash) {
+                zone.hide();
+                zone.remove_style_pseudo_class('drop');
+            }
             if (this.update_after_drag) {
                 this.update_after_drag = false;
                 this.queue_update();
@@ -412,6 +466,9 @@ export class WorkspaceView {
         });
 
         on_click(clone, clicked);
+        on_click(clone, () => {
+            if (this.ext.settings.miniature_right_click_close()) meta.delete(global.get_current_time());
+        }, Clutter.BUTTON_SECONDARY);
         return clone;
     }
 

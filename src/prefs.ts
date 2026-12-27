@@ -159,6 +159,13 @@ export default class LatticePreferences extends ExtensionPreferences {
         overviewGroup.add(workspaceSidebar);
         settings.bind('workspace-sidebar', workspaceSidebar as any, 'active', Gio.SettingsBindFlags.DEFAULT);
 
+        const rightClickClose = new Adw.SwitchRow({
+            title: _('Close Windows with Right-Click'),
+            subtitle: _('Right-click a window in the workspace miniatures to close it'),
+        });
+        overviewGroup.add(rightClickClose);
+        settings.bind('miniature-right-click-close', rightClickClose as any, 'active', Gio.SettingsBindFlags.DEFAULT);
+
         const switcherStyleRow = new Adw.SwitchRow({
             title: _('Workspace Switcher Styling'),
             subtitle: _('Customize the appearance and auto-scaling of the workspace thumbnails strip'),

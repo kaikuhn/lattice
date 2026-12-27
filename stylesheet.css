@@ -390,3 +390,13 @@
 .lattice-miniature-active {
     border: 3px solid -st-accent-color;
 }
+
+.lattice-trash {
+    border-radius: 8px;
+    background-color: rgba(127, 127, 127, 0.2);
+}
+
+.lattice-trash:drop {
+    background-color: rgba(224, 27, 36, 0.8);
+    color: white;
+}
