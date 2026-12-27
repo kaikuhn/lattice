@@ -1,3 +1,11 @@
+/**
+ * Mouse drag and drop of windows, both on the desktop and from the overview.
+ *
+ * While a tiled window is dragged, a preview overlay shows where it would be
+ * placed if dropped. On drop the window is re-attached to the tree, or, if
+ * an edge was dragged, the tree's split ratios are changed.
+ */
+
 import * as Ecs from '../core/ecs.js';
 import * as GrabOp from './grab_op.js';
 import * as Lib from '../utils/lib.js';
@@ -17,6 +25,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const { cursor_rect, is_keyboard_op, is_resize_op, is_move_op } = Lib;
 const { overview } = Main;
 
+/** Drag and drop handling. Owned by `Ext` as `ext.drag`; the current grab is stored in `ext.grab_op`. */
 export class Drag {
     ext: Ext;
 
@@ -24,7 +33,7 @@ export class Drag {
         this.ext = ext;
     }
 
-    /** Triggered when a grab operation has been ended */
+    /** Triggered when a grab operation has been ended. `op` is undefined for drags from the overview. */
     on_grab_end(meta: Meta.Window, op?: any, drop_cursor?: Rect.Rectangle) {
         // Guard: Skip if grab_op is null on a non-overview drag to prevent handling a double-fired drop.
         if (this.ext.grab_op === null && op !== undefined) {
@@ -51,6 +60,17 @@ export class Drag {
         this.unset_grab_op();
     }
 
+    /**
+     * Handles the drop of a tilable window.
+     *
+     * - From the overview: dropped on its own monitor, the window is re-tiled in
+     *   place; otherwise it is attached where it was dropped.
+     * - Moved with the mouse: it is attached to the window or monitor under the
+     *   cursor, or re-tiled in place if it was dropped on its old position.
+     * - Resized with the mouse: the split ratios of its forks follow the new size.
+     *
+     * Floating windows are snapped to the grid if that setting is on.
+     */
     on_grab_end_(win: Window.ShellWindow, op?: any, drop_cursor?: Rect.Rectangle) {
         this.ext.moved_by_mouse = true;
         this.ext.size_signals_unblock(win);
@@ -159,7 +179,7 @@ export class Drag {
         }
     }
 
-    /** Triggered when a grab operation has been started */
+    /** Triggered when a grab operation has been started. For mouse moves of tiled windows, a timer keeps the drop preview up to date. */
     on_grab_start(meta: null | Meta.Window, op: any) {
         if (!meta) return;
         const win = this.ext.get_window(meta);
@@ -288,6 +308,7 @@ export class Drag {
         }
     }
 
+    /** Ends the current grab: stops the preview timer and unblocks the window's size signals. */
     unset_grab_op() {
         if (this.ext._timeouts['drag_signal'] != null) {
             this.hide_drag_hint();

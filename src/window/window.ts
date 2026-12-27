@@ -1,3 +1,14 @@
+/**
+ * `ShellWindow` wraps a `Meta.Window` with the extension's per-window state:
+ * its entity, stack membership, tiling eligibility, and the active-hint border
+ * drawn around it.
+ *
+ * Much of the border code deals with timing. Mutter applies new window
+ * geometry asynchronously, so showing the border right after a move would
+ * draw it at the old position. The border is therefore hidden during moves
+ * and shown again once the geometry has settled.
+ */
+
 import * as lib from '../utils/lib.js';
 import * as log from '../utils/log.js';
 import * as once_cell from '../utils/once_cell.js';
@@ -20,11 +31,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const { OnceCell } = once_cell;
 
+/** Maps windows to their applications, e.g. for tab icons. */
 export var window_tracker = Shell.WindowTracker.get_default();
 
 /** Contains SourceID of an active hint operation. Used to clean up on extension disable. */
 let ACTIVE_HINT_SHOW_ID: number | null = null;
 
+/** Windows with these WM classes are never decorated by the extension. */
 const WM_TITLE_BLACKLIST: Array<string> = [
     'Firefox',
     'Nightly', // Firefox Nightly
@@ -34,12 +47,14 @@ const WM_TITLE_BLACKLIST: Array<string> = [
 /** Max settle retries while waiting for Mutter to reflect the tiled rect. */
 const BORDER_SETTLE_MAX_TRIES = 8;
 
+/** Why a border is being restacked; currently only passed through. */
 enum RESTACK_STATE {
     RAISED,
     WORKSPACE_CHANGED,
     NORMAL,
 }
 
+/** Cached window properties that do not change while the window exists. */
 interface X11Info {
     normal_hints: once_cell.OnceCell<lib.SizeHint | null>;
     wm_role_: once_cell.OnceCell<string | null>;
@@ -54,7 +69,7 @@ export function cleanup_main_loop_sources() {
     }
 }
 
-// True if Clutter key-focus is on the top panel, Quick Settings, Dash-to-Dock, or system indicators instead of a window.
+/** True if `focused_actor` belongs to the top panel, Quick Settings, a dock, or the system indicators instead of a window. */
 function is_panel_actor(focused_actor: Clutter.Actor | null): boolean {
     if (!focused_actor) return false;
 
@@ -109,6 +124,10 @@ function is_panel_actor(focused_actor: Clutter.Actor | null): boolean {
     return false;
 }
 
+/**
+ * True if the keyboard focus or the pointer is on a shell panel or dock.
+ * Border updates are skipped then, since window focus did not really change.
+ */
 export function clutter_focus_is_shell_panel(): boolean {
     const stage = (global as any).stage;
     if (!stage) return false;
@@ -128,6 +147,7 @@ export function clutter_focus_is_shell_panel(): boolean {
     return false;
 }
 
+/** A window managed by the extension. Created in `Ext.get_window()` and stored in `ext.windows`. */
 export class ShellWindow {
     entity: Entity;
     meta: Meta.Window;
@@ -184,6 +204,10 @@ export class ShellWindow {
 
     private border_size = 0;
 
+    /**
+     * Wraps `window`, connects its signals and creates its (hidden) border.
+     * Fullscreen windows start floating.
+     */
     constructor(entity: Entity, window: Meta.Window, window_app: any, ext: Ext) {
         this.window_app = window_app;
 
@@ -222,14 +246,20 @@ export class ShellWindow {
         if ((this.meta.get_compositor_private() as any)?.get_stage()) this.on_style_changed();
     }
 
+    /** Focuses and raises the window, optionally moving the pointer onto it. */
     activate(move_mouse: boolean = true): void {
         activate(this.ext, move_mouse, this.meta);
     }
 
+    /** True if the window still has a compositor actor and is not being destroyed. */
     actor_exists(): boolean {
         return !this.destroying && (this.meta.get_compositor_private() as any) !== null;
     }
 
+    /**
+     * Connects the Meta window signals that keep the border in place. The IDs
+     * are stored in `ext.window_signals` so they are disconnected with the window.
+     */
     private bind_window_events() {
         this.ext.window_signals
             .get_or(this.entity, () => [])
@@ -252,6 +282,7 @@ export class ShellWindow {
             );
     }
 
+    /** Updates the border when an active-hint setting changes. */
     private bind_hint_events() {
         if (!this.border) return;
 
@@ -311,6 +342,7 @@ export class ShellWindow {
         this.update_border_style();
     }
 
+    /** Command line of the window's process from `/proc`, for debug logs. */
     async cmdline(): Promise<string | null> {
         let pid = this.meta.get_pid(),
             out = null;
@@ -329,6 +361,10 @@ export class ShellWindow {
         return out;
     }
 
+    /**
+     * Leftover from server-side title bar handling. `may_decorate()` always
+     * returns `false`, so this and `decoration_show` have no visible effect.
+     */
     decoration_hide(ext: Ext): void {
         if (this.ignore_decoration()) return;
         this.was_hidden = true;
@@ -338,6 +374,7 @@ export class ShellWindow {
         if (!this.was_hidden) return;
     }
 
+    /** The application's icon, or a generic one if it has none. */
     icon(_ext: Ext, size: number): any {
         let icon = this.window_app.create_icon_texture(size);
 
@@ -352,12 +389,14 @@ export class ShellWindow {
         return icon;
     }
 
+    /** True for windows that must never be decorated, see `WM_TITLE_BLACKLIST`. */
     ignore_decoration(): boolean {
         const name = this.meta.get_wm_class();
         if (name === null) return true;
         return WM_TITLE_BLACKLIST.findIndex((n) => name.startsWith(n)) !== -1;
     }
 
+    /** True if the window draws its own title bar (client-side decorations). */
     is_client_decorated(): boolean {
         // Undecorated normal windows are CSD on Wayland.
         if (!this.meta.decorated && this.meta.window_type === Meta.WindowType.NORMAL) {
@@ -373,10 +412,17 @@ export class ShellWindow {
 
 
 
+    /** True if the window is snapped to a screen half (maximized vertically only). */
     is_snap_edge(): boolean {
         return this.meta.maximized_vertically && !this.meta.maximized_horizontally;
     }
 
+    /**
+     * Whether this kind of window may be tiled at all, ignoring the user's
+     * floating toggle. Desktop surfaces, dialogs, transient windows and windows
+     * matched by a floating exception are not eligible, unless forced with
+     * `ForceTile`.
+     */
     is_eligible_for_tiling(ext: Ext): boolean {
         // Never tile desktop surfaces
         if (lib.is_desktop_window(this.meta)) return false;
@@ -415,6 +461,7 @@ export class ShellWindow {
         );
     }
 
+    /** Whether the window should be tiled now: eligible and not floated by the user. */
     is_tilable(ext: Ext): boolean {
         return !ext.contains_tag(this.entity, Tags.Floating) && this.is_eligible_for_tiling(ext);
     }
@@ -423,10 +470,16 @@ export class ShellWindow {
         return this.meta.get_transient_for() !== null;
     }
 
+    /** Server-side decorations are not used; always `false`. */
     may_decorate(): boolean {
         return false;
     }
 
+    /**
+     * Queues a move to `rect`. The move runs from the event loop; `on_complete`
+     * is called afterwards. The width is capped by the max-window-width setting.
+     * Maximized windows on other workspaces are not moved.
+     */
     move(ext: Ext, rect: Rectangle, on_complete?: () => void) {
         if (!this.same_workspace() && this.is_maximized()) {
             return;
@@ -462,10 +515,12 @@ export class ShellWindow {
         }
     }
 
+    /** The application name stored for this window. */
     name(ext: Ext): string {
         return ext.names.get_or(this.entity, () => 'unknown');
     }
 
+    /** Caches the border width from the theme. */
     private on_style_changed() {
         if (!this.border) return;
         if (!this.border.get_stage()) return;
@@ -476,10 +531,12 @@ export class ShellWindow {
         return Rect.Rectangle.from_meta(this.meta.get_frame_rect());
     }
 
+    /** X11 size hints; not read on Wayland, so always `null`. */
     size_hint(): lib.SizeHint | null {
         return this.extra.normal_hints.get_or_init(() => null);
     }
 
+    /** Swaps the positions of two windows and moves the pointer onto this one. */
     swap(ext: Ext, other: ShellWindow): void {
         const ar = this.rect().clone();
         const br = other.rect().clone();
@@ -488,17 +545,23 @@ export class ShellWindow {
         this.move(ext, br, () => place_pointer_on(this.ext, this.meta));
     }
 
+    /** The window title, or the application name if it has none. */
     title(): string {
         const title = this.meta.get_title();
         return title ? title : this.name(this.ext);
     }
 
+    /** The window role (WM_WINDOW_ROLE), cached. */
     wm_role(): string | null {
         return this.extra.wm_role_.get_or_init(() => {
             return this.meta.get_role() || null;
         });
     }
 
+    /**
+     * Index of the window's workspace. A window without a workspace is moved to
+     * the first one, so callers always get a valid index.
+     */
     workspace_id(): number {
         const workspace = this.meta.get_workspace();
         if (workspace) {
@@ -509,6 +572,7 @@ export class ShellWindow {
         }
     }
 
+    /** The X11 window ID for XWayland windows, `null` for Wayland windows. */
     xid(): string | null {
         return this.extra.xid_.get_or_init(() => {
             if (this.meta.get_client_type() === Meta.WindowClientType.WAYLAND) return null;
@@ -519,6 +583,12 @@ export class ShellWindow {
         });
     }
 
+    /**
+     * Shows the active-hint border if this window should have one: it must be
+     * focused (or overlay-all is on), visible, and not fullscreen, maximized or
+     * smart-gapped. The check is repeated 150 ms later, because focus and
+     * geometry are often still changing.
+     */
     show_border() {
         if (!this.border) return;
 
@@ -623,6 +693,7 @@ export class ShellWindow {
         });
     }
 
+    /** True if the window is on the active workspace. */
     same_workspace() {
         const workspace = this.meta.get_workspace();
         if (workspace) {
@@ -632,6 +703,7 @@ export class ShellWindow {
         return false;
     }
 
+    /** True if the window is on the active monitor. */
     same_monitor() {
         return this.meta.get_monitor() === lib.active_monitor_index();
     }
@@ -748,6 +820,7 @@ export class ShellWindow {
         }
     }
 
+    /** Hides the border. */
     hide_border() {
         // Do NOT cancel the settle timer here: focus bookkeeping runs hide_border()
         // on every window, which would disarm the settle and let a follow-up
@@ -756,6 +829,10 @@ export class ShellWindow {
         if (b) b.hide();
     }
 
+    /**
+     * Positions the border around the window's frame. For stacked windows the
+     * border also surrounds the tab bar.
+     */
     update_border_layout() {
         let { x, y, width, height } = this.meta.get_frame_rect();
 
@@ -809,6 +886,10 @@ export class ShellWindow {
         }
     }
 
+    /**
+     * Applies colors, width and radius from the settings to the border and the
+     * tint. Only the focused window gets a visible border.
+     */
     update_border_style() {
         const { settings } = this.ext;
         const color_value = settings.hint_color_rgba();
@@ -857,6 +938,7 @@ export class ShellWindow {
         }
     }
 
+    /** Some windows set their WM class after mapping; tile them once it is known. */
     private wm_class_changed() {
         if (this.is_tilable(this.ext)) {
             this.ext.connect_window(this);
@@ -866,6 +948,10 @@ export class ShellWindow {
         }
     }
 
+    /**
+     * Reacts to size and position changes: restarts a pending border settle and
+     * schedules a border update.
+     */
     private window_changed() {
         if (clutter_focus_is_shell_panel()) return; // skip if focus is on a shell panel/dock
         // Restart the pending settle on geometry change so the hint appears at the final rect.
@@ -890,6 +976,7 @@ export class ShellWindow {
         });
     }
 
+    /** Puts the border back on top after the window was raised. */
     private window_raised() {
         log.debug(`window_raised: ${this.meta.get_wm_class()}`);
         if (clutter_focus_is_shell_panel()) return; // skip if Clutter focus is on panel/dock
@@ -899,11 +986,13 @@ export class ShellWindow {
         this.ext.borders.show_border_on_focused();
     }
 
+    /** Restacks the border after the window moved to another workspace. */
     private workspace_changed() {
         this.restack(RESTACK_STATE.WORKSPACE_CHANGED);
     }
 
 
+    /** True for common browsers, whose rounded corners need a smaller border radius. */
     private is_browser(): boolean {
         const wm_class = this.meta.get_wm_class();
         if (!wm_class) return false;
@@ -911,6 +1000,7 @@ export class ShellWindow {
         return browsers.some((b) => wm_class.toLowerCase().includes(b));
     }
 
+    /** Removes pending timers and destroys the border. Called when the window closes. */
     destroy() {
         this.destroying = true;
         if (this._restack_id !== null) {
@@ -933,7 +1023,7 @@ export class ShellWindow {
     }
 }
 
-/// Activates a window, and moves the mouse point.
+/** Activates a window, and moves the mouse pointer onto it if the settings ask for it. Windows on other workspaces are only raised, not focused. */
 export function activate(ext: Ext, move_mouse: boolean, win: Meta.Window) {
     try {
         if (!(win.get_compositor_private() as any)) return;
@@ -978,6 +1068,7 @@ export function activate(ext: Ext, move_mouse: boolean, win: Meta.Window) {
     }
 }
 
+/** True if the pointer is inside the work area of the active monitor. */
 function pointer_in_work_area(): boolean {
     const cursor = lib.cursor_rect();
     const indice = lib.active_monitor_index();
@@ -986,6 +1077,7 @@ function pointer_in_work_area(): boolean {
     return mon ? cursor.intersects(mon) : false;
 }
 
+/** Moves the pointer to the corner or center of `win` chosen in the settings. */
 function place_pointer_on(ext: Ext, win: Meta.Window) {
     const rect = win.get_frame_rect();
     let x = rect.x;
@@ -1023,6 +1115,7 @@ function place_pointer_on(ext: Ext, win: Meta.Window) {
     (global as any).stage.get_context().get_backend().get_default_seat().warp_pointer(x, y);
 }
 
+/** True if the pointer is already over the window. */
 function pointer_already_on_window(meta: Meta.Window): boolean {
     const cursor = lib.cursor_rect();
 
