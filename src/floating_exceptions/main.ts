@@ -1,17 +1,26 @@
 #!/usr/bin/gjs --module
 
+/**
+ * Standalone GJS program for the "Floating Window Exceptions" dialog. The
+ * extension starts it as a subprocess (see `system/exceptions.ts`). It edits
+ * the config file directly and prints `MODIFIED` on stdout after each change,
+ * so the extension reloads the rules.
+ */
+
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import GioUnix from 'gi://GioUnix?version=2.0';
 
-/** The directory that this script is executed from. */
-
 import * as config from './config.js';
 
 const WM_CLASS_ID = 'lattice-exceptions';
 
+/**
+ * The dialog window: a subpage with switches for the built-in rules, and the
+ * list of user rules, each with a remove button.
+ */
 class App {
     config: config.Config = new config.Config();
     window: Adw.PreferencesWindow;
@@ -113,6 +122,10 @@ class App {
         this.window.present();
     }
 
+    /**
+     * Switch row for a built-in rule. Turning it off stores a disabled copy of the
+     * rule in the user config.
+     */
     add_sys_rule(wmclass: string | undefined, wmtitle: string | undefined, enabled: boolean) {
         const title = wmtitle ?? wmclass ?? 'Unknown';
         const subtitle = (wmtitle && wmclass) ? wmclass : '';

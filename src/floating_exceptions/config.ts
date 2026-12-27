@@ -1,3 +1,9 @@
+/**
+ * Copy of `src/system/config.ts` for the exceptions dialog, which runs as a
+ * separate process and cannot import from the extension. Changes to the rules
+ * or the file format must be made in both files.
+ */
+
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 

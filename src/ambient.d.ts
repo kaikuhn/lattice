@@ -1,3 +1,8 @@
+/**
+ * Global type declarations for the extension code: the GJS and GNOME Shell
+ * typings from `@girs`, plus a few shared helper types and GJS globals.
+ */
+
 import "@girs/gjs";
 import "@girs/gjs/dom";
 import "@girs/gnome-shell/ambient";

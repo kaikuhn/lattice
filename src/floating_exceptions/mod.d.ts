@@ -1,3 +1,8 @@
+/**
+ * Loose type declarations for the exceptions dialog, which is compiled without
+ * the full GTK typings.
+ */
+
 declare const log: (arg: string) => void, imports: any, _: (arg: string) => string;
 
 declare module 'gi://*' {

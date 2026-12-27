@@ -1,3 +1,8 @@
+/**
+ * Minimal type declarations for GNOME Shell modules that `@girs/gnome-shell`
+ * does not cover. They only describe what this code uses.
+ */
+
 // ─── Stub declarations for internal GNOME Shell resource modules ───────────
 declare module 'resource:///org/gnome/shell/ui/screenShield.js';
 declare module 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
