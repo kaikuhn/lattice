@@ -148,8 +148,9 @@ export class Exceptions {
             text: _('Click the window to float. Escape cancels.'),
         });
         picker.add_child(hint);
-        hint.set_position(monitor.x + Math.round((monitor.width - hint.width) / 2), monitor.y + Math.round(monitor.height / 4));
+        // On the stage first: the label's width depends on its theme style.
         Main.layoutManager.uiGroup.add_child(picker);
+        hint.set_position(monitor.x + Math.round((monitor.width - hint.width) / 2), monitor.y + Math.round(monitor.height / 4));
 
         this.picker = picker;
         this.picker_grab = Main.pushModal(picker, { actionMode: Shell.ActionMode.POPUP });
