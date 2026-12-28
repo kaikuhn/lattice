@@ -627,8 +627,6 @@ export class ExtensionSettings {
         this.ext.set_string(THEME_CONSISTENCY_STYLE, style);
     }
 
-
-
     set_panel_transparency(v: boolean) {
         this.ext.set_boolean(PANEL_TRANSPARENCY, v);
     }

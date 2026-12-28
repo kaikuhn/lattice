@@ -27,6 +27,7 @@ import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import type { Ext } from '../extension.js';
 import { later_add, later_remove } from '../utils/lib.js';
+import { Rectangle } from '../utils/rectangle.js';
 
 const COLUMN_FRACTION = 0.15; // Width of the miniatures, of the monitor width
 const SLIDE_TIME = 200; // ms
@@ -119,12 +120,11 @@ function open_gap(column: Column, index: number) {
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
 export class WorkspaceView {
     private ext: Ext;
-    private column: St.Widget | null = null; // The miniature column, in one of the two hosts below
+    private column: St.Widget | null = null; // The miniature column, in one of the hosts below or on the menu page
     private view: St.Widget | null = null; // Hosts the sliding column and catches clicks beside it
     private closing: St.Widget | null = null; // The view while its column slides out
     private grab: any = null;
     private sidebar: St.Widget | null = null; // Hosts the permanent column; its size is the strut
-    private menu_column: St.Widget | null = null; // A second column, on the menu page
     private tracked: any[] = []; // Workspaces and windows whose signals trigger an update
     private update_id = 0;
     private dragging = false;
@@ -165,11 +165,6 @@ export class WorkspaceView {
             this,
         );
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_update(), this);
-        Main.overview.connectObject(
-            'showing', () => this.sidebar_set_hidden(true),
-            'hidden', () => this.sidebar_set_hidden(false),
-            this,
-        );
 
         this.set_sidebar(this.ext.settings.workspace_sidebar());
     }
@@ -182,7 +177,6 @@ export class WorkspaceView {
         wom.disconnectObject(this);
         (global as any).display.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
-        Main.overview.disconnectObject(this);
         this.untrack();
         DND.removeDragMonitor(this.drag_monitor);
         if (this.update_id) {
@@ -215,45 +209,52 @@ export class WorkspaceView {
     }
 
     /**
-     * Places `column` like a tiled window: inside the work area, inset by the outer
-     * gaps, relative to the monitor. The permanent column's strut is part of the
-     * work area's left edge, so it starts at the monitor edge then.
+     * Where the column is shown, relative to the monitor: like a tiled window, inside
+     * the work area and inset by the outer gaps. The permanent column's strut is part
+     * of the work area's left edge, so it starts at the monitor edge then.
      */
-    private place_column(column: St.Widget, monitor: any) {
+    column_box(monitor: any): Rectangle {
         const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
         const left = this.sidebar ? 0 : area.x - monitor.x;
-        column.set_position(left + this.ext.gap_outer, area.y - monitor.y + this.ext.gap_top);
-        column.set_size(this.column_width(monitor), area.height - this.ext.gap_top - this.ext.gap_outer);
+        return new Rectangle([
+            left + this.ext.gap_outer,
+            area.y - monitor.y + this.ext.gap_top,
+            this.column_width(monitor),
+            area.height - this.ext.gap_top - this.ext.gap_outer,
+        ]);
+    }
+
+    private place_column(column: St.Widget, monitor: any) {
+        const box = this.column_box(monitor);
+        column.set_position(box.x, box.y);
+        column.set_size(box.width, box.height);
     }
 
     /**
-     * Shows a column on the menu page `page`, at the same place as on the workspace.
-     * The permanent column hides meanwhile, as the menu column stands in for it.
+     * Shows the column on the menu page `page`, and returns it. The permanent column
+     * needs no copy: it is chrome above the page, at the same place.
      */
     show_in_menu(page: St.Widget): St.Widget | null {
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor) return null;
+        if (!monitor || this.sidebar) return null;
         this.close(false);
-        this.menu_column = this.create_column();
-        this.place_column(this.menu_column, monitor);
-        page.add_child(this.menu_column);
-        this.sidebar_set_hidden(true);
+        this.column = this.create_column();
+        this.place_column(this.column, monitor);
+        page.add_child(this.column);
         this.update();
-        return this.menu_column;
+        return this.column;
     }
 
     hide_from_menu() {
-        if (!this.menu_column) return;
-        this.menu_column.destroy();
-        this.menu_column = null;
+        // Without the sliding view or the sidebar, a column can only be on the menu page.
+        if (!this.column || this.view || this.sidebar) return;
+        this.column.destroy();
+        this.column = null;
         this.selected.clear();
-        this.sidebar_set_hidden(false);
         this.update();
     }
 
     private open() {
-        if (Main.overview.visible) Main.overview.hide();
-
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor) return;
 
@@ -327,7 +328,6 @@ export class WorkspaceView {
             this.column = this.create_column();
             this.sidebar.add_child(this.column);
             Main.layoutManager.addChrome(this.sidebar, { affectsStruts: true, trackFullscreen: true });
-            if (Main.overview.visible || this.menu_column) this.sidebar_set_hidden(true);
         } else if (!enabled && this.sidebar) {
             Main.layoutManager.removeChrome(this.sidebar);
             this.sidebar.destroy();
@@ -337,15 +337,8 @@ export class WorkspaceView {
         this.update();
     }
 
-    /** Hiding the column would drop its strut and retile every window, so it only becomes invisible. */
-    private sidebar_set_hidden(hidden: boolean) {
-        if (!this.sidebar) return;
-        this.sidebar.opacity = hidden ? 0 : 255;
-        Shell.util_set_hidden_from_pick(this.sidebar, hidden);
-    }
-
     private queue_update() {
-        if (this.update_id || (!this.column && !this.menu_column)) return;
+        if (this.update_id || !this.column) return;
         // Before the next frame: an idle callback would wait until running window animations end.
         this.update_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.update_id = 0;
@@ -372,7 +365,7 @@ export class WorkspaceView {
         this.columns = [];
 
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || (!this.column && !this.menu_column)) return;
+        if (!monitor || !this.column) return;
 
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
@@ -387,7 +380,7 @@ export class WorkspaceView {
         }
         for (const w of this.selected) if (!alive.has(w)) this.selected.delete(w);
 
-        if (this.sidebar && this.column) {
+        if (this.sidebar) {
             // Placed like the sliding column, but the strut reaches from the screen edge
             // to its right side; tiling then puts the outer gap after it, as between windows.
             // A strut on the left does not change the height of the work area.
@@ -399,21 +392,12 @@ export class WorkspaceView {
             this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
         }
 
-        if (this.column) {
-            this.column.destroy_all_children();
-            this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
-                wom.get_workspace_by_index(index)?.activate(global.get_current_time());
-            });
-        }
-        if (this.menu_column) {
-            // The work area can change while the menu is open, e.g. when the panel moves.
-            this.place_column(this.menu_column, monitor);
-            this.menu_column.destroy_all_children();
-            this.fill_column(this.menu_column, this.column_width(monitor) - 2 * SPACING, this.menu_column.height, (index) => {
-                wom.get_workspace_by_index(index)?.activate(global.get_current_time());
-                this.ext.menu?.close();
-            });
-        }
+        this.column.destroy_all_children();
+        this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
+            wom.get_workspace_by_index(index)?.activate(global.get_current_time());
+            // On the menu page the workspace is hidden; leave the page to show it.
+            this.ext.menu?.close();
+        });
     }
 
     /**

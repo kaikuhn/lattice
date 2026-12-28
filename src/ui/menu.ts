@@ -28,15 +28,13 @@ export class Menu {
     private ext: Ext;
     private page: St.Widget | null = null; // Covers the monitor and holds the keyboard
     private sheet: St.Widget | null = null; // Background, search and grid; slides with the workspace
-    private miniatures: St.Widget | null = null; // Stays in place, as on the workspace
-    private fade = false; // Whether the miniatures fade in; not when they are always shown
+    private miniatures: St.Widget | null = null; // Stays in place and fades in; not set while the column is permanent
     private grab: any = null;
     private entry: St.Entry | null = null;
     private grid: St.Viewport | null = null;
     private columns = 1;
     private apps: Shell.App[] = [];
     private shown: Shell.App[] = []; // The apps in the grid, in order
-    private progress = 0; // 0: closed, 1: open
     private target = 0; // Where the page is heading
     private swipe: any = null;
     private gnome_swipe_enabled = true;
@@ -69,8 +67,9 @@ export class Menu {
             sheet.remove_all_transitions();
             this.miniatures?.remove_all_transitions();
             global.window_group.remove_all_transitions();
-            this.set_progress(1 - sheet.translation_y / sheet.height);
-            tracker.confirmSwipe(monitor.height, [0, 1], this.progress, this.target);
+            const progress = 1 - sheet.translation_y / sheet.height;
+            this.set_progress(progress);
+            tracker.confirmSwipe(monitor.height, [0, 1], progress, this.target);
         });
         this.swipe.connect('update', (_tracker: any, progress: number) => this.set_progress(progress));
         this.swipe.connect('end', (_tracker: any, duration: number, progress: number) => {
@@ -127,7 +126,6 @@ export class Menu {
         this.sheet = new St.Widget({ width: monitor.width, height: monitor.height });
         this.page.add_child(this.sheet);
         this.miniatures = this.ext.workspace_view?.show_in_menu(this.page) ?? null;
-        this.fade = !this.ext.settings.workspace_sidebar();
 
         const background = new Clutter.Actor({ width: monitor.width, height: monitor.height });
         this.sheet.add_child(background);
@@ -145,9 +143,10 @@ export class Menu {
         }));
 
         // The search and the grid use the space right of the miniatures, from their top to their bottom.
-        const left = this.miniatures ? this.miniatures.x + this.miniatures.width + SPACING : SPACING;
-        const top = this.miniatures ? this.miniatures.y : Main.layoutManager.panelBox.height + SPACING;
-        const bottom = this.miniatures ? this.miniatures.y + this.miniatures.height : monitor.height - SPACING;
+        const box = this.ext.workspace_view?.column_box(monitor);
+        const left = box ? box.x + box.width + SPACING : SPACING;
+        const top = box ? box.y : Main.layoutManager.panelBox.height + SPACING;
+        const bottom = box ? box.y + box.height : monitor.height - SPACING;
         const width = monitor.width - left - SPACING;
         const search_width = Math.min(SEARCH_WIDTH, width);
         this.entry = new St.Entry({
@@ -251,10 +250,9 @@ export class Menu {
      */
     private set_progress(progress: number) {
         const height = this.sheet!.height;
-        this.progress = progress;
         this.sheet!.translation_y = height * (1 - progress);
         global.window_group.translation_y = -height * progress;
-        if (this.miniatures && this.fade) this.miniatures.opacity = Math.round(255 * progress);
+        if (this.miniatures) this.miniatures.opacity = Math.round(255 * progress);
     }
 
     /**
@@ -271,7 +269,6 @@ export class Menu {
 
         const height = sheet.height;
         const done = () => {
-            this.progress = target;
             if (target === 0 && this.page === page) this.destroy();
         };
 
@@ -283,7 +280,7 @@ export class Menu {
 
         const mode = Clutter.AnimationMode.EASE_OUT_CUBIC;
         (global.window_group as any).ease({ translation_y: -height * target, duration, mode });
-        if (this.miniatures && this.fade) (this.miniatures as any).ease({ opacity: 255 * target, duration, mode });
+        if (this.miniatures) (this.miniatures as any).ease({ opacity: 255 * target, duration, mode });
         (sheet as any).ease({
             translation_y: height * (1 - target),
             duration,
@@ -300,7 +297,7 @@ export class Menu {
      * swipes from the swipe tracker on the stage, and the page could not be swiped down.
      */
     private take_grab() {
-        if (this.grab || !this.page) return;
+        if (this.grab) return;
         this.grab = Main.pushModal(global.stage, { actionMode: Shell.ActionMode.OVERVIEW });
         this.entry!.grab_key_focus();
     }
@@ -312,7 +309,6 @@ export class Menu {
     }
 
     private destroy() {
-        this.ungrab();
         global.window_group.remove_all_transitions();
         global.window_group.translation_y = 0;
         this.ext.workspace_view?.hide_from_menu();
@@ -324,8 +320,6 @@ export class Menu {
         this.grid = null;
         this.apps = [];
         this.shown = [];
-        this.progress = 0;
-        this.target = 0;
         this.ext.borders.show_border_on_focused();
     }
 }
