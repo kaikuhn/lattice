@@ -124,6 +124,7 @@ export class WorkspaceView {
     private closing: St.Widget | null = null; // The view while its column slides out
     private grab: any = null;
     private sidebar: St.Widget | null = null; // Hosts the permanent column; its size is the strut
+    private menu_column: St.Widget | null = null; // A second column, on the menu page
     private tracked: any[] = []; // Workspaces and windows whose signals trigger an update
     private update_id = 0;
     private dragging = false;
@@ -175,6 +176,7 @@ export class WorkspaceView {
 
     disable() {
         this.close(false);
+        this.hide_from_menu();
         this.closing?.get_children().forEach((child) => child.remove_all_transitions());
         this.set_sidebar(false);
         wom.disconnectObject(this);
@@ -212,6 +214,43 @@ export class WorkspaceView {
         return Math.round(monitor.width * COLUMN_FRACTION) + 2 * SPACING;
     }
 
+    /**
+     * Places `column` like a tiled window: inside the work area, inset by the outer
+     * gaps, relative to the monitor. The permanent column's strut is part of the
+     * work area's left edge, so it starts at the monitor edge then.
+     */
+    private place_column(column: St.Widget, monitor: any) {
+        const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
+        const left = this.sidebar ? 0 : area.x - monitor.x;
+        column.set_position(left + this.ext.gap_outer, area.y - monitor.y + this.ext.gap_top);
+        column.set_size(this.column_width(monitor), area.height - this.ext.gap_top - this.ext.gap_outer);
+    }
+
+    /**
+     * Shows a column on the menu page `page`, at the same place as on the workspace.
+     * The permanent column hides meanwhile, as the menu column stands in for it.
+     */
+    show_in_menu(page: St.Widget): St.Widget | null {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor) return null;
+        this.close(false);
+        this.menu_column = this.create_column();
+        this.place_column(this.menu_column, monitor);
+        page.add_child(this.menu_column);
+        this.sidebar_set_hidden(true);
+        this.update();
+        return this.menu_column;
+    }
+
+    hide_from_menu() {
+        if (!this.menu_column) return;
+        this.menu_column.destroy();
+        this.menu_column = null;
+        this.selected.clear();
+        this.sidebar_set_hidden(false);
+        this.update();
+    }
+
     private open() {
         if (Main.overview.visible) Main.overview.hide();
 
@@ -226,14 +265,9 @@ export class WorkspaceView {
         on_click(backdrop, () => this.close());
         this.view.add_child(backdrop);
 
-        // Placed like a tiled window: inside the work area, inset by the outer gaps.
-        const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
-        const x = area.x - monitor.x + this.ext.gap_outer;
-        const width = this.column_width(monitor);
         this.column = this.create_column();
-        this.column.set_position(x, area.y - monitor.y + this.ext.gap_top);
-        this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
-        this.column.translation_x = -(x + width);
+        this.place_column(this.column, monitor);
+        this.column.translation_x = -(this.column.x + this.column.width);
         this.view.add_child(this.column);
 
         // In popup mode the shortcut that opened the column also closes it.
@@ -293,7 +327,7 @@ export class WorkspaceView {
             this.column = this.create_column();
             this.sidebar.add_child(this.column);
             Main.layoutManager.addChrome(this.sidebar, { affectsStruts: true, trackFullscreen: true });
-            if (Main.overview.visible) this.sidebar_set_hidden(true);
+            if (Main.overview.visible || this.menu_column) this.sidebar_set_hidden(true);
         } else if (!enabled && this.sidebar) {
             Main.layoutManager.removeChrome(this.sidebar);
             this.sidebar.destroy();
@@ -311,7 +345,7 @@ export class WorkspaceView {
     }
 
     private queue_update() {
-        if (this.update_id || !this.column) return;
+        if (this.update_id || (!this.column && !this.menu_column)) return;
         // Before the next frame: an idle callback would wait until running window animations end.
         this.update_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.update_id = 0;
@@ -338,7 +372,7 @@ export class WorkspaceView {
         this.columns = [];
 
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || !this.column) return;
+        if (!monitor || (!this.column && !this.menu_column)) return;
 
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
@@ -353,7 +387,7 @@ export class WorkspaceView {
         }
         for (const w of this.selected) if (!alive.has(w)) this.selected.delete(w);
 
-        if (this.sidebar) {
+        if (this.sidebar && this.column) {
             // Placed like the sliding column, but the strut reaches from the screen edge
             // to its right side; tiling then puts the outer gap after it, as between windows.
             // A strut on the left does not change the height of the work area.
@@ -365,10 +399,21 @@ export class WorkspaceView {
             this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
         }
 
-        this.column.destroy_all_children();
-        this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
-            wom.get_workspace_by_index(index)?.activate(global.get_current_time());
-        });
+        if (this.column) {
+            this.column.destroy_all_children();
+            this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
+                wom.get_workspace_by_index(index)?.activate(global.get_current_time());
+            });
+        }
+        if (this.menu_column) {
+            // The work area can change while the menu is open, e.g. when the panel moves.
+            this.place_column(this.menu_column, monitor);
+            this.menu_column.destroy_all_children();
+            this.fill_column(this.menu_column, this.column_width(monitor) - 2 * SPACING, this.menu_column.height, (index) => {
+                wom.get_workspace_by_index(index)?.activate(global.get_current_time());
+                this.ext.menu?.close();
+            });
+        }
     }
 
     /**
