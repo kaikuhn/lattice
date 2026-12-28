@@ -84,7 +84,8 @@ export class FilesSection implements SearchSection {
         const statement = await (this.statement ??= this.prepare());
         if (!statement || cancellable.is_cancelled()) return [];
         statement.bind_string('match', text);
-        statement.bind_string('home', `file://${GLib.get_home_dir()}/`);
+        // Percent-encoded, as the index stores URIs: a space or umlaut in the path would never match.
+        statement.bind_string('home', `${GLib.filename_to_uri(GLib.get_home_dir(), null)}/`);
 
         const uris: string[] = [];
         try {
