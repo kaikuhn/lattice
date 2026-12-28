@@ -118,6 +118,11 @@
             <summary>Show Lattice's workspace miniatures permanently on the left of the desktop</summary>
         </key>
 
+        <key type="b" name="bottom-panel">
+            <default>false</default>
+            <summary>Replace GNOME's top bar with Lattice's panel at the bottom of the screen</summary>
+        </key>
+
         <key type="b" name="miniature-right-click-close">
             <default>true</default>
             <summary>Close a window by right-clicking it in the workspace miniatures</summary>

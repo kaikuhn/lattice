@@ -58,7 +58,8 @@ export class Gaps {
     /** Recompute gap_top based on panel transparency state */
     compute_gap_top() {
         const is_fully_transparent = this.ext.settings.panel_transparency()
-            && this.ext.settings.panel_transparency_opacity() === 0;
+            && this.ext.settings.panel_transparency_opacity() === 0
+            && !this.ext.settings.bottom_panel();
         if (is_fully_transparent) {
             this.ext.gap_top = this.ext.settings.panel_top_gap() * 4 * this.ext.dpi;
         } else {

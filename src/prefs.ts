@@ -340,6 +340,13 @@ export default class LatticePreferences extends ExtensionPreferences {
         });
         appearancePage.add(panelGroup);
 
+        const bottomPanelRow = new Adw.SwitchRow({
+            title: _('Lattice Panel at the Bottom'),
+            subtitle: _('Replace GNOME\'s top bar with a panel at the bottom: menu button, favorite and running apps, tray icons, system menu and clock'),
+        });
+        panelGroup.add(bottomPanelRow);
+        settings.bind('bottom-panel', bottomPanelRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
+
         const panelTransRow = new Adw.SwitchRow({
             title: _('Transparent Panel'),
             subtitle: _('Remove the panel background color'),

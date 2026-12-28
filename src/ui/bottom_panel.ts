@@ -1,0 +1,229 @@
+/**
+ * Lattice's panel at the bottom of the primary monitor. If the user turns it on,
+ * it replaces GNOME's top bar. It sits in a box like a tiled window. On the left
+ * are a button for the menu page and the taskbar: GNOME's favorite apps, then
+ * the other running apps of all workspaces. On the right are GNOME's own top bar
+ * items: tray icons of other extensions, Quick Settings and the clock. They are
+ * not rebuilt; GNOME's top bar boxes move into the panel and back, so items that
+ * extensions add later land here too.
+ */
+
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
+import { AppMenu } from 'resource:///org/gnome/shell/ui/appMenu.js';
+import { PopupMenuManager } from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
+import type { Ext } from '../extension.js';
+import { later_add, later_remove } from '../utils/lib.js';
+import { on_click, window_box } from './workspace_view.js';
+
+const HEIGHT = 48; // Of the box, in logical pixels
+const ICON_SIZE = 32;
+
+/** The bottom panel. Owned by `Ext` as `ext.bottom_panel`. */
+export class BottomPanel {
+    private ext: Ext;
+    private host: St.Widget | null = null; // Reaches from the screen edge to the box's top; its size is the strut
+    private box: St.Widget | null = null;
+    private tasks: St.BoxLayout | null = null;
+    private menus: any = null; // PopupMenuManager of the taskbar's app menus
+    private fill_id = 0;
+
+    constructor(ext: Ext) {
+        this.ext = ext;
+    }
+
+    enable() {
+        this.set_enabled(this.ext.settings.bottom_panel());
+    }
+
+    disable() {
+        this.set_enabled(false);
+    }
+
+    /** Shows the panel in place of GNOME's top bar, or gives the top bar back. */
+    set_enabled(enabled: boolean) {
+        if (enabled && !this.host) this.show();
+        else if (!enabled && this.host) this.hide();
+    }
+
+    /** Keeps the panel above the menu page `page`, as GNOME's top bar is. */
+    raise_above(page: St.Widget) {
+        if (this.host) Main.layoutManager.uiGroup.set_child_above_sibling(this.host, page);
+    }
+
+    /** Places the panel at the bottom edge of the primary monitor, inset by the outer gap. */
+    place() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor || !this.host || !this.box) return;
+        // As with the permanent miniature column: tiling puts the outer gap above the strut.
+        const gap = this.ext.gap_outer;
+        const height = HEIGHT * this.ext.dpi;
+        this.host.set_position(monitor.x, monitor.y + monitor.height - height - gap);
+        this.host.set_size(monitor.width, height + gap);
+        this.box.set_position(gap, 0);
+        this.box.set_size(monitor.width - 2 * gap, height);
+    }
+
+    private show() {
+        const panel = Main.panel as any;
+        const panel_box = Main.layoutManager.panelBox;
+        // A hidden top bar would still reserve its space; only tracked chrome does.
+        Main.layoutManager.untrackChrome(panel_box);
+        panel_box.hide();
+        // The menu button replaces it.
+        panel.statusArea.activities?.container.hide();
+
+        this.host = new St.Widget();
+        this.box = window_box(this.ext);
+        this.box.layout_manager = new Clutter.BinLayout();
+        this.host.add_child(this.box);
+
+        // Named like GNOME's top bar, so the theme styles the items moved here as there.
+        const bar = new St.BoxLayout({
+            name: 'panel',
+            style: `background-color: transparent; box-shadow: none; height: ${HEIGHT}px;`,
+            x_expand: true,
+            y_expand: true,
+        });
+        this.box.add_child(bar);
+
+        const menu_button = new St.Button({
+            style_class: 'panel-button',
+            accessible_name: _('Menu'),
+            child: new St.Icon({ icon_name: 'view-app-grid-symbolic', style_class: 'system-status-icon' }),
+        });
+        menu_button.connect('clicked', () => this.ext.menu?.toggle());
+        this.tasks = new St.BoxLayout({ x_expand: true, clip_to_allocation: true });
+        this.menus = new PopupMenuManager(this.tasks);
+
+        bar.add_child(menu_button);
+        for (const child of [panel._leftBox, this.tasks, panel._rightBox, panel._centerBox]) {
+            child.get_parent()?.remove_child(child);
+            bar.add_child(child);
+        }
+
+        Main.layoutManager.addChrome(this.host, { affectsStruts: true, trackFullscreen: true });
+        this.place();
+        this.fill_tasks();
+
+        const queue_fill = () => this.queue_fill();
+        Shell.AppSystem.get_default().connectObject(
+            'app-state-changed', queue_fill,
+            'installed-changed', queue_fill,
+            this,
+        );
+        AppFavorites.getAppFavorites().connectObject('changed', queue_fill, this);
+        Shell.WindowTracker.get_default().connectObject('notify::focus-app', queue_fill, this);
+        Main.layoutManager.connectObject('monitors-changed', () => this.place(), this);
+    }
+
+    private hide() {
+        Shell.AppSystem.get_default().disconnectObject(this);
+        AppFavorites.getAppFavorites().disconnectObject(this);
+        Shell.WindowTracker.get_default().disconnectObject(this);
+        Main.layoutManager.disconnectObject(this);
+        if (this.fill_id) {
+            later_remove(this.fill_id);
+            this.fill_id = 0;
+        }
+
+        // Back in the order GNOME's top bar has them.
+        const panel = Main.panel as any;
+        for (const child of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+            child.get_parent()?.remove_child(child);
+            panel.add_child(child);
+        }
+        panel.statusArea.activities?.container.show();
+
+        Main.layoutManager.removeChrome(this.host!);
+        this.host!.destroy();
+        this.host = null;
+        this.box = null;
+        this.tasks = null;
+        this.menus = null;
+
+        const panel_box = Main.layoutManager.panelBox;
+        panel_box.show();
+        // As GNOME adds it in layout.js.
+        Main.layoutManager.trackChrome(panel_box, { affectsStruts: true, trackFullscreen: true });
+    }
+
+    private queue_fill() {
+        if (this.fill_id) return;
+        // Coalesces bursts of signals, and lets an app menu that caused one close first.
+        this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this.fill_id = 0;
+            this.fill_tasks();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Rebuilds the taskbar, like GNOME's dash: the favorites, then the other running apps. */
+    private fill_tasks() {
+        if (!this.tasks) return;
+        this.tasks.destroy_all_children();
+        const favorites = AppFavorites.getAppFavorites().getFavorites();
+        const running = Shell.AppSystem.get_default().get_running().filter((app) => !favorites.includes(app));
+        const focused = Shell.WindowTracker.get_default().focus_app;
+        for (const app of [...favorites, ...running]) this.tasks.add_child(this.task(app, app === focused));
+    }
+
+    private task(app: Shell.App, focused: boolean): St.Button {
+        const content = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'lattice-taskbar-app' });
+        content.add_child(app.create_icon_texture(ICON_SIZE));
+        // Always there, so all icons stay at the same height.
+        content.add_child(new St.Widget({
+            style_class: 'lattice-taskbar-dot',
+            x_align: Clutter.ActorAlign.CENTER,
+            opacity: app.state === Shell.AppState.STOPPED ? 0 : 255,
+        }));
+
+        const button = new St.Button({
+            style_class: 'panel-button',
+            accessible_name: app.get_name(),
+            checked: focused,
+            child: content,
+        });
+        button.connect('clicked', () => this.activate(app));
+        on_click(button, () => app.open_new_window(-1), Clutter.BUTTON_MIDDLE);
+
+        // GNOME's app menu, as in its dash: open windows, new window, pin to the favorites, quit.
+        let menu: any = null;
+        on_click(button, () => {
+            if (!menu) {
+                // GNOME reads showSingleWindows; its typings spell it without the s.
+                menu = new AppMenu(button, St.Side.BOTTOM, { favoritesSection: true, showSingleWindows: true } as any);
+                menu.setApp(app);
+                Main.uiGroup.add_child(menu.actor);
+                this.menus.addMenu(menu);
+                button.connect('destroy', () => menu.destroy());
+            }
+            menu.open(BoxPointer.PopupAnimation.FULL);
+        }, Clutter.BUTTON_SECONDARY);
+        return button;
+    }
+
+    /**
+     * Starts the app, or brings its last used window up. If the app is focused already,
+     * minimizes its only window, or cycles through its windows.
+     */
+    private activate(app: Shell.App) {
+        const windows = app.get_windows();
+        if (windows.length === 0) {
+            app.activate();
+            return;
+        }
+        if (!windows.includes((global as any).display.focus_window)) Main.activateWindow(windows[0]);
+        else if (windows.length === 1) windows[0].minimize();
+        // GNOME lists the windows on the current workspace first and the longest unused last,
+        // so this cycles through all of them.
+        else Main.activateWindow(windows[windows.length - 1]);
+    }
+}

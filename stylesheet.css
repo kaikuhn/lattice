@@ -474,6 +474,18 @@
     color: white;
 }
 
+/* The taskbar of the bottom panel */
+.lattice-taskbar-app {
+    spacing: 2px;
+}
+
+.lattice-taskbar-dot {
+    width: 12px;
+    height: 3px;
+    border-radius: 2px;
+    background-color: -st-accent-color;
+}
+
 .lattice-app-label {
     padding-top: 8px;
 }

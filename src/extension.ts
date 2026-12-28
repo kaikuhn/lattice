@@ -54,6 +54,7 @@ import type { WindowAnimationStyle } from './ui/window_animation.js';
 import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { WorkspaceView } from './ui/workspace_view.js';
+import { BottomPanel } from './ui/bottom_panel.js';
 import { Menu } from './ui/menu.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
@@ -242,6 +243,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
 
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
+    bottom_panel: BottomPanel | null = null; // Lattice's panel, in place of GNOME's top bar if turned on
 
     menu: Menu | null = null; // Lattice's menu page, replacing GNOME's overview
 
@@ -359,6 +361,13 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
         this._settings_signal_ids.push([this.settings.ext, id_ws_sidebar]);
 
+        const id_bottom_panel = this.settings.ext.connect('changed::bottom-panel', () => {
+            this.bottom_panel?.set_enabled(this.settings.bottom_panel());
+            // The top gap of a transparent top bar does not apply without the top bar.
+            this.gaps.on_gap_top();
+        });
+        this._settings_signal_ids.push([this.settings.ext, id_bottom_panel]);
+
         const id_theme_style = this.settings.ext.connect('changed::theme-consistency-style', () => {
             this.toggle_theme_consistency(this.settings.theme_consistency_style());
         });
@@ -459,6 +468,9 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.menu = new Menu(this);
         this.menu.enable();
+
+        this.bottom_panel = new BottomPanel(this);
+        this.bottom_panel.enable();
 
         this.window_buttons_manager = new WindowButtonsManager(this.settings);
         this.window_buttons_manager.enable();
@@ -621,6 +633,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.menu) {
             this.menu.disable();
             this.menu = null;
+        }
+        if (this.bottom_panel) {
+            this.bottom_panel.disable();
+            this.bottom_panel = null;
         }
 
         if (this.window_buttons_manager) {
@@ -1682,6 +1698,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     break;
                 case 'gap-outer':
                     this.gaps.on_gap_outer();
+                    this.bottom_panel?.place();
                     break;
                 case 'show-title':
                     this.on_show_window_titles();
@@ -2045,6 +2062,10 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.menu.disable();
             this.menu = null;
         }
+        if (this.bottom_panel) {
+            this.bottom_panel.disable();
+            this.bottom_panel = null;
+        }
 
         // 9. Final UI cleanup
         this.borders.hide_all_borders();
@@ -2104,6 +2125,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (!this.menu) {
             this.menu = new Menu(this);
             this.menu.enable();
+        }
+        if (!this.bottom_panel) {
+            this.bottom_panel = new BottomPanel(this);
+            this.bottom_panel.enable();
         }
 
         // 4. Restore auto-tiling if user had it enabled

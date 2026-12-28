@@ -164,9 +164,10 @@ export class Menu {
             width: monitor.width,
             height: monitor.height,
         });
-        // Below the panel, which stays on top as in GNOME's overview.
+        // Below the panels, which stay on top as in GNOME's overview.
         Main.layoutManager.uiGroup.add_child(this.page);
         Main.layoutManager.uiGroup.set_child_below_sibling(this.page, Main.layoutManager.panelBox);
+        this.ext.bottom_panel?.raise_above(this.page);
 
         this.sheet = new St.Widget({ width: monitor.width, height: monitor.height });
         this.page.add_child(this.sheet);
