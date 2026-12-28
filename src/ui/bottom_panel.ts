@@ -25,7 +25,6 @@ import { on_click, window_box } from './workspace_view.js';
 
 const HEIGHT = 48; // Of the box, in logical pixels
 const ICON_SIZE = 32;
-const MENU_ICON_SIZE = 24; // Symbolic, so it looks as big as the app icons
 
 /** The bottom panel. Owned by `Ext` as `ext.bottom_panel`. */
 export class BottomPanel {
@@ -104,7 +103,7 @@ export class BottomPanel {
             style: this.radius(),
             accessible_name: _('Menu'),
             visible: this.ext.settings.bottom_panel_menu_button(),
-            child: new St.Icon({ icon_name: 'view-app-grid-symbolic', icon_size: MENU_ICON_SIZE }),
+            child: new St.Icon({ icon_name: 'view-app-grid-symbolic', icon_size: ICON_SIZE }),
         });
         this.menu_button.connect('clicked', () => this.ext.menu?.toggle());
         this.tasks = new St.BoxLayout({ x_expand: true, clip_to_allocation: true });

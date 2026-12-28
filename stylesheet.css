@@ -475,30 +475,35 @@
 }
 
 /* The bottom panel. Its buttons and those of GNOME's top bar moved there fill
-   its height and take Lattice's grey hover; the element name outweighs the theme. */
+   its height and take Lattice's grey hover; the element name outweighs the theme.
+   The theme fills buttons with an inset box-shadow, which St only draws with a
+   border; without the border, the fill is a background colour. */
 StBoxLayout#panel.lattice-bottom-panel .panel-button {
     border-width: 0;
 }
 
 StBoxLayout#panel.lattice-bottom-panel .panel-button:hover,
 StBoxLayout#panel.lattice-bottom-panel .panel-button:focus {
-    box-shadow: inset 0 0 0 100px rgba(128, 128, 128, 0.2);
+    background-color: rgba(128, 128, 128, 0.2);
+    /* With a background, St would draw the theme's fill over it again. */
+    box-shadow: none;
 }
 
 StBoxLayout#panel.lattice-bottom-panel .panel-button:active,
 StBoxLayout#panel.lattice-bottom-panel .panel-button:checked {
-    box-shadow: inset 0 0 0 100px rgba(128, 128, 128, 0.35);
+    background-color: rgba(128, 128, 128, 0.35);
+    box-shadow: none;
 }
 
 /* GNOME draws the clock's hover on the time alone, and forces that with !important */
 StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display:hover,
 StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display:focus {
-    box-shadow: inset 0 0 0 100px rgba(128, 128, 128, 0.2) !important;
+    background-color: rgba(128, 128, 128, 0.2) !important;
 }
 
 StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display:active,
 StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display:checked {
-    box-shadow: inset 0 0 0 100px rgba(128, 128, 128, 0.35) !important;
+    background-color: rgba(128, 128, 128, 0.35) !important;
 }
 
 StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display .clock {
