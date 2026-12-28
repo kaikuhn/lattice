@@ -170,6 +170,7 @@ export class Menu {
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
         this.grid = new St.Viewport({ layout_manager: new Clutter.GridLayout() });
         const scroll = new St.ScrollView({
+            style_class: 'lattice-app-grid',
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
             x: left + Math.round((width - this.columns * TILE_SIZE) / 2),
@@ -293,10 +294,14 @@ export class Menu {
         });
     }
 
-    /** In overview mode, so the Super key and GNOME's overview shortcuts still reach the page. */
+    /**
+     * In overview mode, so the Super key and GNOME's overview shortcuts still reach the page.
+     * On the stage, as GNOME's overview does: a grab on the page would keep touchpad
+     * swipes from the swipe tracker on the stage, and the page could not be swiped down.
+     */
     private take_grab() {
         if (this.grab || !this.page) return;
-        this.grab = Main.pushModal(this.page, { actionMode: Shell.ActionMode.OVERVIEW });
+        this.grab = Main.pushModal(global.stage, { actionMode: Shell.ActionMode.OVERVIEW });
         this.entry!.grab_key_focus();
     }
 
