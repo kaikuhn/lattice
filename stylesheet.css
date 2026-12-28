@@ -431,16 +431,16 @@
 /* Search results above and below the app grid */
 .lattice-menu-heading {
     font-weight: bold;
-    padding: 0 8px 8px 8px;
+    padding: 16px 8px 0 8px;
 }
 
 .lattice-menu-row {
     padding: 12px;
 }
 
-/* Between the app grid and a search section: a line fading out to both ends */
+/* Under a block's heading: a line fading out to both ends */
 .lattice-menu-separator {
-    margin: 12px 0;
+    margin: 6px 0 8px 0;
 }
 
 .lattice-menu-separator-left,

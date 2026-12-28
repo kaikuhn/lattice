@@ -33,7 +33,7 @@ const SPACING = 24;
 const HIDDEN_OPACITY = 90; // Of a hidden app while choosing the apps shown
 
 /**
- * A thin line that fades out towards both ends. St draws a gradient between two
+ * A thin line under a heading that fades out towards both ends. St draws a gradient between two
  * colours only, so it is made of two halves.
  */
 function separator(): St.BoxLayout {
@@ -43,14 +43,11 @@ function separator(): St.BoxLayout {
     return line;
 }
 
-/**
- * A block of the page: a separating line, a heading and the content below.
- * The page shows the line only between two visible blocks.
- */
+/** A block of the page: a heading, a line below it and the content. */
 function block(heading: string, content: St.Widget): St.BoxLayout {
     const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
-    box.add_child(separator());
     box.add_child(new St.Label({ text: heading, style_class: 'lattice-menu-heading' }));
+    box.add_child(separator());
     box.add_child(content);
     return box;
 }
@@ -77,7 +74,6 @@ export class Menu {
     private editing = false; // Clicking an app toggles whether the grid shows it
     private target = 0; // Where the page is heading
     private sections: SearchSection[] = []; // In the order shown, above and below the grid
-    private content: St.Viewport | null = null; // The blocks: the apps and the search sections
     private results = new Map<SearchSection, Shown>(); // While the page exists
     private search: Gio.Cancellable | null = null; // Cancels the running search
     private swipe: any = null;
@@ -240,7 +236,6 @@ export class Menu {
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
         this.grid = new St.Widget({ layout_manager: new Clutter.GridLayout() });
         const content = new St.Viewport({ layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }) });
-        this.content = content;
         const apps = block(_('Applications'), this.grid);
         content.add_child(apps);
         for (const section of this.sections) {
@@ -313,18 +308,10 @@ export class Menu {
             if (this.editing && hidden.includes(app.get_id())) tile.opacity = HIDDEN_OPACITY;
             layout.attach(tile, i % this.columns, Math.floor(i / this.columns), 1, 1);
         });
-        grid.get_parent()!.visible = this.shown.length > 0;
-        this.update_separators();
-    }
-
-    /** One line between two visible blocks, none above the first. */
-    private update_separators() {
-        let first = true;
-        for (const child of this.content!.get_children()) {
-            if (!child.visible) continue;
-            child.get_first_child()!.visible = !first;
-            first = false;
-        }
+        const apps = grid.get_parent()!;
+        apps.visible = this.shown.length > 0;
+        // The heading and its line tell the apps apart from other results, so only while searching.
+        for (const child of apps.get_children()) if (child !== grid) child.visible = text !== '';
     }
 
     private tile(app: Shell.App): St.Button {
@@ -372,7 +359,6 @@ export class Menu {
         shown.body.destroy_all_children();
         for (const result of results) shown.body.add_child(this.row(result));
         shown.block.visible = results.length > 0;
-        this.update_separators();
     }
 
     private first_result(above: boolean): SearchResult | undefined {
@@ -520,7 +506,6 @@ export class Menu {
         this.sheet = null;
         this.entry = null;
         this.grid = null;
-        this.content = null;
         this.results.clear();
         this.apps = [];
         this.shown = [];
