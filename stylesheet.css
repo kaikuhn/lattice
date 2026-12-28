@@ -411,6 +411,11 @@
     background-color: rgba(0, 0, 0, 0.55);
 }
 
+/* Fades out the app grid's top and bottom edge where more apps are scrolled away */
+.lattice-app-grid {
+    -st-vfade-offset: 48px;
+}
+
 .lattice-app {
     border-radius: 16px;
     padding: 8px;
