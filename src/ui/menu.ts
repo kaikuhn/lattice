@@ -57,6 +57,7 @@ interface Shown {
     block: St.BoxLayout;
     body: St.BoxLayout; // The rows
     results: SearchResult[];
+    text: string; // The search text the results are for
 }
 
 /** The menu page. Owned by `Ext` as `ext.menu`. */
@@ -245,7 +246,7 @@ export class Menu {
             section_block.visible = false;
             if (section.above) content.insert_child_below(section_block, apps);
             else content.add_child(section_block);
-            this.results.set(section, { block: section_block, body, results: [] });
+            this.results.set(section, { block: section_block, body, results: [], text: '' });
         }
         const scroll = new St.ScrollView({
             style_class: 'lattice-app-grid',
@@ -357,14 +358,17 @@ export class Menu {
         const results = text ? await section.search(text, search) : [];
         if (search.is_cancelled()) return;
         shown.results = results;
+        shown.text = text;
         shown.body.destroy_all_children();
         for (const result of results) shown.body.add_child(this.row(result));
         shown.block.visible = results.length > 0;
     }
 
+    /** Skips results still shown for an earlier search text, while the section searches anew. */
     private first_result(above: boolean): SearchResult | undefined {
+        const text = this.entry!.text.trim();
         for (const [section, shown] of this.results) {
-            if (section.above === above && shown.results.length > 0) return shown.results[0];
+            if (section.above === above && shown.text === text && shown.results.length > 0) return shown.results[0];
         }
         return undefined;
     }
