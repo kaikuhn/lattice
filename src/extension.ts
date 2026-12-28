@@ -53,7 +53,6 @@ import { WindowAnimationManager } from './ui/window_animation.js';
 import type { WindowAnimationStyle } from './ui/window_animation.js';
 import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
-import { OverviewLayoutManager } from './ui/overview_layout.js';
 import { WorkspaceView } from './ui/workspace_view.js';
 import { Menu } from './ui/menu.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
@@ -241,7 +240,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     panel_transparency_handler: PanelTransparencyManager | null = null; // Manages panel transparency CSS injection
 
-    overview_layout_manager: OverviewLayoutManager | null = null; // Manages overview window positioning to match tiling
 
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
 
@@ -456,9 +454,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
         this.toggle_panel_transparency(this.settings.panel_transparency(), false);
 
-        this.overview_layout_manager = new OverviewLayoutManager(this);
-        this.overview_layout_manager.enable();
-
         this.workspace_view = new WorkspaceView(this);
         this.workspace_view.enable();
 
@@ -618,10 +613,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.panel_transparency_handler = null;
         }
 
-        if (this.overview_layout_manager) {
-            this.overview_layout_manager.disable();
-            this.overview_layout_manager = null;
-        }
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
@@ -2052,10 +2043,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.window_buttons_manager.disable();
             this.window_buttons_manager = null;
         }
-        if (this.overview_layout_manager) {
-            this.overview_layout_manager.disable();
-            this.overview_layout_manager = null;
-        }
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
@@ -2115,10 +2102,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (!this.window_buttons_manager) {
             this.window_buttons_manager = new WindowButtonsManager(this.settings);
             this.window_buttons_manager.enable();
-        }
-        if (!this.overview_layout_manager) {
-            this.overview_layout_manager = new OverviewLayoutManager(this);
-            this.overview_layout_manager.enable();
         }
         if (!this.workspace_view) {
             this.workspace_view = new WorkspaceView(this);
