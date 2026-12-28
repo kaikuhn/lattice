@@ -434,6 +434,10 @@
     padding: 16px 8px 8px 8px;
 }
 
+.lattice-menu-row {
+    padding: 12px;
+}
+
 .lattice-menu-row-box {
     spacing: 12px;
 }

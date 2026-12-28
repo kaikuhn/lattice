@@ -335,20 +335,30 @@ export class Menu {
         return undefined;
     }
 
-    /** A search result: icon, name and a line below it, as in GNOME's list results. */
+    /**
+     * A search result: icon, name and a line below it, as in GNOME's list results.
+     * It spans the full width, left-aligned, as a button only sized to its text
+     * would be centered.
+     */
     private row(result: SearchResult): St.Button {
-        const box = new St.BoxLayout({ style_class: 'lattice-menu-row-box' });
+        const box = new St.BoxLayout({ style_class: 'lattice-menu-row-box', x_expand: true, x_align: Clutter.ActorAlign.FILL });
         if (result.icon) box.add_child(result.icon);
-        const text = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, y_align: Clutter.ActorAlign.CENTER });
-        text.add_child(new St.Label({ text: result.name }));
+        const text = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER });
+        text.add_child(new St.Label({ text: result.name, x_align: Clutter.ActorAlign.START }));
         if (result.description) {
-            const label = new St.Label({ text: result.description, style_class: 'lattice-menu-row-description' });
+            const label = new St.Label({ text: result.description, style_class: 'lattice-menu-row-description', x_align: Clutter.ActorAlign.START });
             label.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
             text.add_child(label);
         }
         box.add_child(text);
 
-        const button = new St.Button({ style_class: 'lattice-app', can_focus: true, x_expand: true, child: box });
+        const button = new St.Button({
+            style_class: 'lattice-app lattice-menu-row',
+            can_focus: true,
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            child: box,
+        });
         button.connect('clicked', () => this.activate(result));
         return button;
     }
