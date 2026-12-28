@@ -125,6 +125,7 @@ export class Menu {
         const gnome_swipe = (Main.overview as any)._swipeTracker;
         if (gnome_swipe) gnome_swipe.enabled = this.gnome_swipe_enabled;
         this.close(false);
+        for (const section of this.sections) section.destroy?.();
         this.sections = [];
     }
 

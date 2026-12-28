@@ -25,4 +25,6 @@ export interface SearchSection {
     above: boolean; // Shown above the app grid, rather than below it
     /** The results for the search `text`, which is never empty. A newer search cancels `cancellable`. */
     search(text: string, cancellable: Gio.Cancellable): SearchResult[] | Promise<SearchResult[]>;
+    /** Frees what the section holds, when the extension is disabled. */
+    destroy?(): void;
 }
