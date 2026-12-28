@@ -423,6 +423,25 @@
     background-color: rgba(128, 128, 128, 0.2);
 }
 
+/* Search results below the app grid */
+.lattice-menu-section {
+    padding-top: 16px;
+}
+
+.lattice-menu-heading {
+    font-weight: bold;
+    padding: 0 8px 8px 8px;
+}
+
+.lattice-menu-row-box {
+    spacing: 12px;
+}
+
+.lattice-menu-row-description {
+    font-size: 90%;
+    color: rgba(128, 128, 128, 1);
+}
+
 /* The eye button while choosing the apps shown */
 .lattice-app:checked {
     background-color: -st-accent-color;

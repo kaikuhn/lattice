@@ -9,6 +9,7 @@ declare module 'resource:///org/gnome/shell/ui/workspaceThumbnail.js';
 declare module 'resource:///org/gnome/shell/ui/workspace.js';
 declare module 'resource:///org/gnome/shell/ui/windowPreview.js';
 declare module 'resource:///org/gnome/shell/ui/swipeTracker.js';
+declare module 'resource:///org/gnome/shell/ui/remoteSearch.js';
 declare module 'resource:///org/gnome/shell/ui/altTab.js';
 declare module 'resource:///org/gnome/shell/ui/modalDialog.js';
 declare module 'resource:///org/gnome/shell/ui/overview.js' {

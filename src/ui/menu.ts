@@ -6,16 +6,19 @@
  * miniatures, where they are on the workspace; on the right, in a box like a
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
- * search still finds the hidden ones.
+ * search still finds the hidden ones. Below the apps the search lists files,
+ * from the same search provider GNOME's overview asks (Nautilus).
  */
 
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
+import * as RemoteSearch from 'resource:///org/gnome/shell/ui/remoteSearch.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
 import { window_box } from './workspace_view.js';
@@ -26,6 +29,9 @@ const TILE_SIZE = 128; // Width and height of an app button
 const ICON_SIZE = 64;
 const SPACING = 24;
 const HIDDEN_OPACITY = 90; // Of a hidden app while choosing the apps shown
+const FILES_PROVIDER = 'org.gnome.Nautilus.desktop';
+const MAX_FILES = 5;
+const ROW_ICON_SIZE = 32;
 
 /** The menu page. Owned by `Ext` as `ext.menu`. */
 export class Menu {
@@ -35,12 +41,15 @@ export class Menu {
     private miniatures: St.Widget | null = null; // Stays in place and fades in; not set while the column is permanent
     private grab: any = null;
     private entry: St.Entry | null = null;
-    private grid: St.Viewport | null = null;
+    private grid: St.Widget | null = null;
+    private sections: St.BoxLayout | null = null; // The search results below the grid
     private columns = 1;
     private apps: Shell.App[] = [];
     private shown: Shell.App[] = []; // The apps in the grid, in order
     private editing = false; // Clicking an app toggles whether the grid shows it
     private target = 0; // Where the page is heading
+    private files: any = null; // Nautilus' search provider, if enabled in GNOME's search settings
+    private search: Gio.Cancellable | null = null; // Cancels the running file search
     private swipe: any = null;
     private gnome_swipe_enabled = true;
 
@@ -49,6 +58,9 @@ export class Menu {
     }
 
     enable() {
+        this.files = RemoteSearch.loadRemoteSearchProviders(new Gio.Settings({ schema_id: 'org.gnome.desktop.search-providers' }))
+            .find((provider: any) => provider.appInfo.get_id() === FILES_PROVIDER) ?? null;
+
         // GNOME's overview has its own three-finger swipe; it would open the overview.
         const gnome_swipe = (Main.overview as any)._swipeTracker;
         if (gnome_swipe) {
@@ -88,6 +100,7 @@ export class Menu {
         const gnome_swipe = (Main.overview as any)._swipeTracker;
         if (gnome_swipe) gnome_swipe.enabled = this.gnome_swipe_enabled;
         this.close(false);
+        this.files = null;
     }
 
     toggle() {
@@ -163,7 +176,10 @@ export class Menu {
             width: search_width,
         });
         this.entry.set_primary_icon(new St.Icon({ style_class: 'search-entry-icon', icon_name: 'edit-find-symbolic' }));
-        this.entry.clutter_text.connect('text-changed', () => this.fill_grid());
+        this.entry.clutter_text.connect('text-changed', () => {
+            this.fill_grid();
+            this.search_files();
+        });
         this.entry.clutter_text.connect('activate', () => {
             if (this.shown.length > 0) this.launch(this.shown[0]);
         });
@@ -188,7 +204,11 @@ export class Menu {
 
         const grid_top = SPACING + this.entry.height + SPACING;
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
-        this.grid = new St.Viewport({ layout_manager: new Clutter.GridLayout() });
+        this.grid = new St.Widget({ layout_manager: new Clutter.GridLayout() });
+        this.sections = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
+        const content = new St.Viewport({ layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }) });
+        content.add_child(this.grid);
+        content.add_child(this.sections);
         const scroll = new St.ScrollView({
             style_class: 'lattice-app-grid',
             hscrollbar_policy: St.PolicyType.NEVER,
@@ -200,7 +220,7 @@ export class Menu {
             y: grid_top,
             width: this.columns * TILE_SIZE,
             height: box.height - grid_top - SPACING,
-            child: this.grid,
+            child: content,
         });
         box.add_child(scroll);
 
@@ -281,6 +301,55 @@ export class Menu {
         this.fill_grid();
     }
 
+    /**
+     * Lists the files matching the search, once Nautilus answers; a newer search cancels it.
+     * The previous files stay until then, so the list does not flicker while typing.
+     */
+    private async search_files() {
+        this.search?.cancel();
+        const terms = this.entry!.text.trim().split(/\s+/).filter((term) => term);
+        if (!this.files || terms.length === 0) {
+            this.sections!.destroy_all_children();
+            return;
+        }
+
+        const search = new Gio.Cancellable();
+        this.search = search;
+        const ids = await this.files.getInitialResultSet(terms, search);
+        const metas = ids.length > 0 ? await this.files.getResultMetas(this.files.filterResults(ids, MAX_FILES), search) : [];
+        if (search.is_cancelled()) return;
+        this.sections!.destroy_all_children();
+        if (metas.length === 0) return;
+
+        const section = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'lattice-menu-section' });
+        section.add_child(new St.Label({ text: _('Files'), style_class: 'lattice-menu-heading' }));
+        for (const meta of metas) {
+            section.add_child(this.row(meta.createIcon(ROW_ICON_SIZE), meta.name, meta.description, () => {
+                this.files.activateResult(meta.id, terms);
+                this.close();
+            }));
+        }
+        this.sections!.add_child(section);
+    }
+
+    /** A search result: icon, name and a line below it, as in GNOME's list results. */
+    private row(icon: St.Widget | null, name: string, description: string | undefined, activate: () => void): St.Button {
+        const box = new St.BoxLayout({ style_class: 'lattice-menu-row-box' });
+        if (icon) box.add_child(icon);
+        const text = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, y_align: Clutter.ActorAlign.CENTER });
+        text.add_child(new St.Label({ text: name }));
+        if (description) {
+            const label = new St.Label({ text: description, style_class: 'lattice-menu-row-description' });
+            label.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
+            text.add_child(label);
+        }
+        box.add_child(text);
+
+        const button = new St.Button({ style_class: 'lattice-app', can_focus: true, x_expand: true, child: box });
+        button.connect('clicked', activate);
+        return button;
+    }
+
     private launch(app: Shell.App) {
         app.activate();
         this.close();
@@ -351,6 +420,8 @@ export class Menu {
     }
 
     private destroy() {
+        this.search?.cancel();
+        this.search = null;
         global.window_group.remove_all_transitions();
         global.window_group.translation_y = 0;
         this.ext.workspace_view?.hide_from_menu();
@@ -360,6 +431,7 @@ export class Menu {
         this.sheet = null;
         this.entry = null;
         this.grid = null;
+        this.sections = null;
         this.apps = [];
         this.shown = [];
         this.editing = false;
