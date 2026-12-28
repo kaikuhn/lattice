@@ -56,6 +56,7 @@ import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { OverviewLayoutManager } from './ui/overview_layout.js';
 import { WorkspaceView } from './ui/workspace_view.js';
+import { Menu } from './ui/menu.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
 const display = (global as any).display;
@@ -243,6 +244,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     overview_layout_manager: OverviewLayoutManager | null = null; // Manages overview window positioning to match tiling
 
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
+
+    menu: Menu | null = null; // Lattice's menu page, replacing GNOME's overview
 
     window_buttons_manager: WindowButtonsManager | null = null; // Manages window management buttons (min/max/close)
 
@@ -471,6 +474,9 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.workspace_view = new WorkspaceView(this);
         this.workspace_view.enable();
 
+        this.menu = new Menu(this);
+        this.menu.enable();
+
         this.window_buttons_manager = new WindowButtonsManager(this.settings);
         this.window_buttons_manager.enable();
 
@@ -637,6 +643,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
+        }
+        if (this.menu) {
+            this.menu.disable();
+            this.menu = null;
         }
 
         if (this.window_buttons_manager) {
@@ -1070,6 +1080,12 @@ export class Ext extends Ecs.System<ExtEvent> {
                 );
             }
         });
+
+        // Lattice's menu replaces GNOME's overview. Every way into the overview (Super,
+        // hot corner, Activities, its shortcuts, the app grid) goes through show() or
+        // toggle(); while it is replaced, GNOME's overview itself never opens.
+        this.inject(Main.overview, 'show', () => this.menu?.open());
+        this.inject(Main.overview, 'toggle', () => this.menu?.toggle());
     }
 
     injections_remove() {
@@ -2052,6 +2068,10 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.workspace_view.disable();
             this.workspace_view = null;
         }
+        if (this.menu) {
+            this.menu.disable();
+            this.menu = null;
+        }
 
         // 9. Final UI cleanup
         this.borders.hide_all_borders();
@@ -2111,6 +2131,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (!this.workspace_view) {
             this.workspace_view = new WorkspaceView(this);
             this.workspace_view.enable();
+        }
+        if (!this.menu) {
+            this.menu = new Menu(this);
+            this.menu.enable();
         }
 
         // 4. Restore auto-tiling if user had it enabled

@@ -405,3 +405,23 @@
     background-color: -st-accent-color;
     border-radius: 2px;
 }
+
+/* ── Menu page (src/ui/menu.ts) ───────────────────────────────── */
+.lattice-menu-shade {
+    background-color: rgba(0, 0, 0, 0.55);
+}
+
+.lattice-app {
+    border-radius: 16px;
+    padding: 8px;
+    color: white;
+}
+
+.lattice-app:hover,
+.lattice-app:focus {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.lattice-app-label {
+    padding-top: 8px;
+}
