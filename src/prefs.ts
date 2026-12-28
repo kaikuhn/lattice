@@ -145,13 +145,6 @@ export default class LatticePreferences extends ExtensionPreferences {
         });
         appearancePage.add(overviewGroup);
 
-        const skipOverview = new Adw.SwitchRow({
-            title: _('Skip Overview on Startup'),
-            subtitle: _('Go directly to the desktop after logging in'),
-        });
-        overviewGroup.add(skipOverview);
-        settings.bind('skip-overview', skipOverview as any, 'active', Gio.SettingsBindFlags.DEFAULT);
-
         const workspaceSidebar = new Adw.SwitchRow({
             title: _('Permanent Workspace Miniatures'),
             subtitle: _('Show Lattice\'s workspace miniatures on the left of the desktop. Tiled windows leave room for them'),

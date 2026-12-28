@@ -79,10 +79,6 @@ An optional, highly interactive workspace switcher that replaces the default GNO
 - Overview toggle: a pill-shaped button with a custom symbolic icon to easily toggle the Activities overview.
 - Easy customization: enable or disable it via the Workspace Number Indicator setting under the "Workspace Overview" section in the preferences window.
 
-### Skip Overview on Startup
-
-Go straight to your desktop after logging in. No Activities screen in the way.
-
 ### Transparent Panel
 
 Make the GNOME top panel transparent. Options include:

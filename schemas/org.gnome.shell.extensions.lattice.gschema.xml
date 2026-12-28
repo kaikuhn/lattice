@@ -118,11 +118,6 @@
             <summary>Duration in milliseconds for window animations</summary>
         </key>
 
-        <key type="b" name="skip-overview">
-            <default>false</default>
-            <summary>Skip the activities overview on startup</summary>
-        </key>
-
         <key type="b" name="workspace-sidebar">
             <default>false</default>
             <summary>Show Lattice's workspace miniatures permanently on the left of the desktop</summary>

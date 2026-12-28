@@ -124,7 +124,6 @@ const WINDOW_ANIMATION_STYLE = 'window-animation-style';
 const WINDOW_ANIMATION_DURATION = 'window-animation-duration';
 
 const THEME_CONSISTENCY_STYLE = 'theme-consistency-style';
-const SKIP_OVERVIEW = 'skip-overview';
 const WORKSPACE_SIDEBAR = 'workspace-sidebar';
 const MINIATURE_RIGHT_CLICK_CLOSE = 'miniature-right-click-close';
 const SHOW_MINIMIZE_MAXIMIZE_BUTTONS = 'show-minimize-maximize-buttons';
@@ -416,10 +415,6 @@ export class ExtensionSettings {
         return this.ext.get_string(THEME_CONSISTENCY_STYLE);
     }
 
-    skip_overview(): boolean {
-        return this.ext.get_boolean(SKIP_OVERVIEW);
-    }
-
     workspace_sidebar(): boolean {
         return this.ext.get_boolean(WORKSPACE_SIDEBAR);
     }
@@ -632,9 +627,6 @@ export class ExtensionSettings {
         this.ext.set_string(THEME_CONSISTENCY_STYLE, style);
     }
 
-    set_skip_overview(set: boolean) {
-        this.ext.set_boolean(SKIP_OVERVIEW, set);
-    }
 
 
     set_panel_transparency(v: boolean) {
