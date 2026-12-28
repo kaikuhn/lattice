@@ -11,9 +11,10 @@
  * to the trash zone, or pressing Delete or Backspace in the sliding column,
  * closes them all.
  *
- * The miniatures slide in from the left edge over the desktop when a shortcut
- * is pressed, and can be shown as a permanent column on the left instead. That
- * column reserves its space (a strut), so tiled windows do not cover it.
+ * The miniatures sit in one column. It slides in from the left edge over the
+ * desktop when a shortcut is pressed, or, if the user chose so, stays on the
+ * desktop permanently; then it reserves its space (a strut), so tiling leaves
+ * that area out.
  */
 
 import Clutter from 'gi://Clutter';
@@ -27,8 +28,7 @@ import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import type { Ext } from '../extension.js';
 import { later_add, later_remove } from '../utils/lib.js';
 
-const OVERLAY_FRACTION = 0.15; // Width of the sliding column, of the monitor width
-const SIDEBAR_FRACTION = 0.1; // Width of the permanent column, of the monitor width
+const COLUMN_FRACTION = 0.15; // Width of the miniatures, of the monitor width
 const SLIDE_TIME = 200; // ms
 const SPACING = 12;
 const MINIATURE_RADIUS = 8;
@@ -119,11 +119,11 @@ function open_gap(column: Column, index: number) {
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
 export class WorkspaceView {
     private ext: Ext;
-    private view: St.Widget | null = null; // Covers the monitor while the sliding column is open, to catch clicks beside it
-    private overlay: St.Widget | null = null; // The sliding column
+    private column: St.Widget | null = null; // The miniature column, in one of the two hosts below
+    private view: St.Widget | null = null; // Hosts the sliding column and catches clicks beside it
     private closing: St.Widget | null = null; // The view while its column slides out
     private grab: any = null;
-    private sidebar: St.Widget | null = null;
+    private sidebar: St.Widget | null = null; // Hosts the permanent column; its size is the strut
     private tracked: any[] = []; // Workspaces and windows whose signals trigger an update
     private update_id = 0;
     private dragging = false;
@@ -189,9 +189,27 @@ export class WorkspaceView {
         }
     }
 
+    /** Does nothing while the column is permanent: it is already shown. */
     toggle() {
         if (this.view) this.close();
-        else this.open();
+        else if (!this.sidebar) this.open();
+    }
+
+    /**
+     * The column, styled like a tiled window: the theme's popup style gives it
+     * GNOME's colours, with the corner radius of the window borders.
+     */
+    private create_column(): St.Widget {
+        return new St.Widget({
+            style_class: 'popup-menu-content',
+            style: `padding: 0; border-radius: ${this.ext.settings.active_hint_border_radius()}px;`,
+            reactive: true,
+        });
+    }
+
+    /** Width of the column, including the spacing around the miniatures. */
+    private column_width(monitor: any): number {
+        return Math.round(monitor.width * COLUMN_FRACTION) + 2 * SPACING;
     }
 
     private open() {
@@ -208,23 +226,15 @@ export class WorkspaceView {
         on_click(backdrop, () => this.close());
         this.view.add_child(backdrop);
 
-        // Placed like a tiled window: inside the work area, inset by the outer gaps,
-        // with the corner radius of the window borders. The theme's popup style gives
-        // it GNOME's colours.
+        // Placed like a tiled window: inside the work area, inset by the outer gaps.
         const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
         const x = area.x - monitor.x + this.ext.gap_outer;
-        const width = Math.round(monitor.width * OVERLAY_FRACTION) + 2 * SPACING;
-        this.overlay = new St.Widget({
-            style_class: 'popup-menu-content',
-            style: `padding: 0; border-radius: ${this.ext.settings.active_hint_border_radius()}px;`,
-            reactive: true,
-            x,
-            y: area.y - monitor.y + this.ext.gap_top,
-            width,
-            height: area.height - this.ext.gap_top - this.ext.gap_outer,
-            translation_x: -(x + width),
-        });
-        this.view.add_child(this.overlay);
+        const width = this.column_width(monitor);
+        this.column = this.create_column();
+        this.column.set_position(x, area.y - monitor.y + this.ext.gap_top);
+        this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
+        this.column.translation_x = -(x + width);
+        this.view.add_child(this.column);
 
         // In popup mode the shortcut that opened the column also closes it.
         this.grab = Main.pushModal(this.view, { actionMode: Shell.ActionMode.POPUP });
@@ -237,7 +247,7 @@ export class WorkspaceView {
         });
 
         this.update();
-        (this.overlay as any).ease({
+        (this.column as any).ease({
             translation_x: 0,
             duration: SLIDE_TIME,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
@@ -251,17 +261,17 @@ export class WorkspaceView {
         this.grab = null;
 
         const view = this.view;
-        const overlay = this.overlay!;
+        const column = this.column!;
         this.view = null;
-        this.overlay = null;
+        this.column = null;
         this.selected.clear();
 
         if (animate) {
             for (const child of view.get_children()) child.reactive = false;
             view.reactive = false;
             this.closing = view;
-            (overlay as any).ease({
-                translation_x: -(overlay.x + overlay.width),
+            (column as any).ease({
+                translation_x: -(column.x + column.width),
                 duration: SLIDE_TIME,
                 mode: Clutter.AnimationMode.EASE_IN_QUAD,
                 onStopped: () => {
@@ -275,15 +285,20 @@ export class WorkspaceView {
         this.update();
     }
 
+    /** Shows the column permanently, or stops doing so. */
     set_sidebar(enabled: boolean) {
         if (enabled && !this.sidebar) {
-            this.sidebar = new St.Widget({ style_class: 'lattice-workspace-sidebar', reactive: true });
+            this.close(false);
+            this.sidebar = new St.Widget();
+            this.column = this.create_column();
+            this.sidebar.add_child(this.column);
             Main.layoutManager.addChrome(this.sidebar, { affectsStruts: true, trackFullscreen: true });
             if (Main.overview.visible) this.sidebar_set_hidden(true);
         } else if (!enabled && this.sidebar) {
             Main.layoutManager.removeChrome(this.sidebar);
             this.sidebar.destroy();
             this.sidebar = null;
+            this.column = null;
         }
         this.update();
     }
@@ -296,7 +311,7 @@ export class WorkspaceView {
     }
 
     private queue_update() {
-        if (this.update_id || (!this.overlay && !this.sidebar)) return;
+        if (this.update_id || !this.column) return;
         // Before the next frame: an idle callback would wait until running window animations end.
         this.update_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.update_id = 0;
@@ -323,7 +338,7 @@ export class WorkspaceView {
         this.columns = [];
 
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || (!this.overlay && !this.sidebar)) return;
+        if (!monitor || !this.column) return;
 
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
@@ -339,22 +354,21 @@ export class WorkspaceView {
         for (const w of this.selected) if (!alive.has(w)) this.selected.delete(w);
 
         if (this.sidebar) {
-            const panel = Main.layoutManager.panelBox.height;
-            const width = Math.round(monitor.width * SIDEBAR_FRACTION);
-            this.sidebar.destroy_all_children();
-            this.sidebar.set_position(monitor.x, monitor.y + panel);
-            this.sidebar.set_size(width + 2 * SPACING, monitor.height - panel);
-            this.fill_column(this.sidebar, width, monitor.height - panel, (index) => {
-                wom.get_workspace_by_index(index)?.activate(global.get_current_time());
-            });
+            // Placed like the sliding column, but the strut reaches from the screen edge
+            // to its right side; tiling then puts the outer gap after it, as between windows.
+            // A strut on the left does not change the height of the work area.
+            const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
+            const width = this.column_width(monitor);
+            this.sidebar.set_position(monitor.x, area.y);
+            this.sidebar.set_size(this.ext.gap_outer + width, area.height);
+            this.column.set_position(this.ext.gap_outer, this.ext.gap_top);
+            this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
         }
 
-        if (this.overlay) {
-            this.overlay.destroy_all_children();
-            this.fill_column(this.overlay, Math.round(monitor.width * OVERLAY_FRACTION), this.overlay.height, (index) => {
-                wom.get_workspace_by_index(index)?.activate(global.get_current_time());
-            });
-        }
+        this.column.destroy_all_children();
+        this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
+            wom.get_workspace_by_index(index)?.activate(global.get_current_time());
+        });
     }
 
     /**

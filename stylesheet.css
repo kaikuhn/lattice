@@ -379,10 +379,6 @@
     }
 }
 /* ── Workspace miniatures (src/ui/workspace_view.ts) ──────────── */
-.lattice-workspace-sidebar {
-    background-color: rgba(0, 0, 0, 0.35);
-}
-
 .lattice-miniature-frame {
     border: 2px solid rgba(255, 255, 255, 0.15);
 }
