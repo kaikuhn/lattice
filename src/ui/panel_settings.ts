@@ -614,11 +614,7 @@ export class WorkspaceNumberIndicator {
             style: `border-radius: ${radius}px;`,
         });
         this._ovBtn.connect('clicked', () => {
-            if (Main.overview.visible) {
-                Main.overview.hide();
-            } else {
-                Main.overview.show();
-            }
+            Main.overview.toggle();
         });
         this._box.insert_child_at_index(this._ovBtn, 0);
     }
@@ -708,11 +704,7 @@ export class WorkspaceNumberIndicator {
                 btn.style = `box-shadow: inset 0 0 0 1.5px ${hintColor}; color: ${hintColor}; border-radius: ${radius}px;`;
             }
             btn.connect('clicked', () => {
-                if (Main.overview.visible) {
-                    Main.overview.hide();
-                } else {
-                    Main.overview.show();
-                }
+                Main.overview.toggle();
             });
             this._indexLabel = label;
             this._box.add_child(btn);
