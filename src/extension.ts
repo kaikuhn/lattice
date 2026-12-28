@@ -363,7 +363,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         const id_bottom_panel = this.settings.ext.connect('changed::bottom-panel', () => {
             this.bottom_panel?.set_enabled(this.settings.bottom_panel());
-            // The top gap of a transparent top bar does not apply without the top bar.
+            // The transparency and top gap of the top bar do not apply without the top bar.
+            this.toggle_panel_transparency(this.settings.panel_transparency(), false);
             this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_bottom_panel]);
@@ -2279,7 +2280,8 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     toggle_panel_transparency(enabled: boolean, save: boolean = true): void {
-        if (enabled) {
+        // Its stylesheet would also tint the bottom panel, which follows the GNOME theme.
+        if (enabled && !this.settings.bottom_panel()) {
             if (!this.panel_transparency_handler) {
                 this.panel_transparency_handler = new PanelTransparencyManager(
                     this.settings.panel_transparency_opacity(),

@@ -347,6 +347,14 @@ export default class LatticePreferences extends ExtensionPreferences {
         panelGroup.add(bottomPanelRow);
         settings.bind('bottom-panel', bottomPanelRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
 
+        const menuButtonRow = new Adw.SwitchRow({
+            title: _('Menu Button'),
+            subtitle: _('Show a button for the menu page at the start of the bottom panel'),
+        });
+        panelGroup.add(menuButtonRow);
+        settings.bind('bottom-panel-menu-button', menuButtonRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
+        settings.bind('bottom-panel', menuButtonRow as any, 'sensitive', Gio.SettingsBindFlags.GET);
+
         const panelTransRow = new Adw.SwitchRow({
             title: _('Transparent Panel'),
             subtitle: _('Remove the panel background color'),
@@ -379,6 +387,11 @@ export default class LatticePreferences extends ExtensionPreferences {
         panelOpacityRow.connect('notify::value', updatePanelTopGapVisibility);
         // Set initial state
         updatePanelTopGapVisibility();
+
+        // They style GNOME's top bar, which the bottom panel replaces.
+        for (const row of [panelTransRow, panelOpacityRow, panelTopGapRow]) {
+            settings.bind('bottom-panel', row as any, 'sensitive', Gio.SettingsBindFlags.GET | Gio.SettingsBindFlags.INVERT_BOOLEAN);
+        }
 
         // Panel Indicator Group
         const panelIndicatorGroup = new Adw.PreferencesGroup({

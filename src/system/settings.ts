@@ -125,6 +125,7 @@ const WINDOW_ANIMATION_DURATION = 'window-animation-duration';
 const THEME_CONSISTENCY_STYLE = 'theme-consistency-style';
 const WORKSPACE_SIDEBAR = 'workspace-sidebar';
 const BOTTOM_PANEL = 'bottom-panel';
+const BOTTOM_PANEL_MENU_BUTTON = 'bottom-panel-menu-button';
 const MINIATURE_RIGHT_CLICK_CLOSE = 'miniature-right-click-close';
 const MENU_HIDDEN_APPS = 'menu-hidden-apps';
 const SHOW_MINIMIZE_MAXIMIZE_BUTTONS = 'show-minimize-maximize-buttons';
@@ -418,6 +419,10 @@ export class ExtensionSettings {
 
     bottom_panel(): boolean {
         return this.ext.get_boolean(BOTTOM_PANEL);
+    }
+
+    bottom_panel_menu_button(): boolean {
+        return this.ext.get_boolean(BOTTOM_PANEL_MENU_BUTTON);
     }
 
     miniature_right_click_close(): boolean {

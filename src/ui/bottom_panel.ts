@@ -25,6 +25,7 @@ import { on_click, window_box } from './workspace_view.js';
 
 const HEIGHT = 48; // Of the box, in logical pixels
 const ICON_SIZE = 32;
+const MENU_ICON_SIZE = 24; // Symbolic, so it looks as big as the app icons
 
 /** The bottom panel. Owned by `Ext` as `ext.bottom_panel`. */
 export class BottomPanel {
@@ -32,7 +33,9 @@ export class BottomPanel {
     private host: St.Widget | null = null; // Reaches from the screen edge to the box's top; its size is the strut
     private box: St.Widget | null = null;
     private tasks: St.BoxLayout | null = null;
+    private menu_button: St.Button | null = null;
     private menus: any = null; // PopupMenuManager of the taskbar's app menus
+    private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
 
     constructor(ext: Ext) {
@@ -86,27 +89,37 @@ export class BottomPanel {
         this.host.add_child(this.box);
 
         // Named like GNOME's top bar, so the theme styles the items moved here as there.
+        // stylesheet.css changes their hover to fill the panel's height.
         const bar = new St.BoxLayout({
             name: 'panel',
+            style_class: 'lattice-bottom-panel',
             style: `background-color: transparent; box-shadow: none; height: ${HEIGHT}px;`,
             x_expand: true,
             y_expand: true,
         });
         this.box.add_child(bar);
 
-        const menu_button = new St.Button({
-            style_class: 'panel-button',
+        this.menu_button = new St.Button({
+            style_class: 'panel-button lattice-taskbar-button',
+            style: this.radius(),
             accessible_name: _('Menu'),
-            child: new St.Icon({ icon_name: 'view-app-grid-symbolic', style_class: 'system-status-icon' }),
+            visible: this.ext.settings.bottom_panel_menu_button(),
+            child: new St.Icon({ icon_name: 'view-app-grid-symbolic', icon_size: MENU_ICON_SIZE }),
         });
-        menu_button.connect('clicked', () => this.ext.menu?.toggle());
+        this.menu_button.connect('clicked', () => this.ext.menu?.toggle());
         this.tasks = new St.BoxLayout({ x_expand: true, clip_to_allocation: true });
         this.menus = new PopupMenuManager(this.tasks);
 
-        bar.add_child(menu_button);
+        bar.add_child(this.menu_button);
         for (const child of [panel._leftBox, this.tasks, panel._rightBox, panel._centerBox]) {
             child.get_parent()?.remove_child(child);
             bar.add_child(child);
+        }
+        // Their corners follow the radius setting, like the panel's own buttons; also of
+        // buttons that extensions add later.
+        for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+            for (const container of box.get_children()) this.style_button(container);
+            box.connectObject('child-added', (_box: St.Widget, container: St.Widget) => this.style_button(container), this);
         }
 
         Main.layoutManager.addChrome(this.host, { affectsStruts: true, trackFullscreen: true });
@@ -122,6 +135,21 @@ export class BottomPanel {
         AppFavorites.getAppFavorites().connectObject('changed', queue_fill, this);
         Shell.WindowTracker.get_default().connectObject('notify::focus-app', queue_fill, this);
         Main.layoutManager.connectObject('monitors-changed', () => this.place(), this);
+        this.ext.settings.ext.connectObject('changed::bottom-panel-menu-button', () => {
+            this.menu_button!.visible = this.ext.settings.bottom_panel_menu_button();
+        }, this);
+    }
+
+    private radius(): string {
+        return `border-radius: ${this.ext.settings.active_hint_border_radius()}px;`;
+    }
+
+    /** Gives the button in a container of GNOME's top bar the radius of the panel's buttons. */
+    private style_button(container: St.Widget) {
+        const button = container.get_first_child() as St.Widget | null;
+        if (!button) return;
+        if (!this.styles.has(button)) this.styles.set(button, button.get_style());
+        button.set_style(`${this.styles.get(button) ?? ''} ${this.radius()}`);
     }
 
     private hide() {
@@ -129,6 +157,7 @@ export class BottomPanel {
         AppFavorites.getAppFavorites().disconnectObject(this);
         Shell.WindowTracker.get_default().disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
+        this.ext.settings.ext.disconnectObject(this);
         if (this.fill_id) {
             later_remove(this.fill_id);
             this.fill_id = 0;
@@ -137,9 +166,15 @@ export class BottomPanel {
         // Back in the order GNOME's top bar has them.
         const panel = Main.panel as any;
         for (const child of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+            child.disconnectObject(this);
+            for (const container of child.get_children()) {
+                const button = container.get_first_child();
+                if (this.styles.has(button)) button.set_style(this.styles.get(button));
+            }
             child.get_parent()?.remove_child(child);
             panel.add_child(child);
         }
+        this.styles.clear();
         panel.statusArea.activities?.container.show();
 
         Main.layoutManager.removeChrome(this.host!);
@@ -147,6 +182,7 @@ export class BottomPanel {
         this.host = null;
         this.box = null;
         this.tasks = null;
+        this.menu_button = null;
         this.menus = null;
 
         const panel_box = Main.layoutManager.panelBox;
@@ -176,17 +212,27 @@ export class BottomPanel {
     }
 
     private task(app: Shell.App, focused: boolean): St.Button {
-        const content = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'lattice-taskbar-app' });
-        content.add_child(app.create_icon_texture(ICON_SIZE));
-        // Always there, so all icons stay at the same height.
-        content.add_child(new St.Widget({
-            style_class: 'lattice-taskbar-dot',
+        const content = new St.Widget({ layout_manager: new Clutter.BinLayout(), y_expand: true });
+        content.add_child(new St.Bin({
+            child: app.create_icon_texture(ICON_SIZE),
+            x_expand: true,
+            y_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
-            opacity: app.state === Shell.AppState.STOPPED ? 0 : 255,
+            y_align: Clutter.ActorAlign.CENTER,
         }));
+        // A line as wide as the icon, at the bottom edge of the panel.
+        if (app.state !== Shell.AppState.STOPPED) {
+            content.add_child(new St.Widget({
+                style_class: 'lattice-taskbar-running',
+                x_expand: true,
+                y_expand: true,
+                y_align: Clutter.ActorAlign.END,
+            }));
+        }
 
         const button = new St.Button({
-            style_class: 'panel-button',
+            style_class: 'panel-button lattice-taskbar-button',
+            style: this.radius(),
             accessible_name: app.get_name(),
             checked: focused,
             child: content,

@@ -123,6 +123,11 @@
             <summary>Replace GNOME's top bar with Lattice's panel at the bottom of the screen</summary>
         </key>
 
+        <key type="b" name="bottom-panel-menu-button">
+            <default>true</default>
+            <summary>Show a button for the menu page at the start of the bottom panel</summary>
+        </key>
+
         <key type="b" name="miniature-right-click-close">
             <default>true</default>
             <summary>Close a window by right-clicking it in the workspace miniatures</summary>
