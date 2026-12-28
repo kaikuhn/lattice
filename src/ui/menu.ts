@@ -6,10 +6,8 @@
  * miniatures, where they are on the workspace; on the right, in a box like a
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
- * search still finds the hidden ones. Below the apps the search lists files,
- * from the same search provider GNOME's overview asks (Nautilus). When the
- * search is a calculation, its result comes first; clicking it puts the result
- * into the search box, to calculate on with it.
+ * search still finds the hidden ones. Above and below the apps the search
+ * sections in search/ show their results, e.g. a calculation or files.
  */
 
 import Clutter from 'gi://Clutter';
@@ -20,11 +18,12 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
-import * as RemoteSearch from 'resource:///org/gnome/shell/ui/remoteSearch.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
-import { calculate } from '../utils/calc.js';
 import { window_box } from './workspace_view.js';
+import type { SearchResult, SearchSection } from './search/section.js';
+import { CalculatorSection } from './search/calculator.js';
+import { FilesSection } from './search/files.js';
 
 const SLIDE_TIME = 250; // ms
 const SEARCH_WIDTH = 480; // At most
@@ -32,9 +31,6 @@ const TILE_SIZE = 128; // Width and height of an app button
 const ICON_SIZE = 64;
 const SPACING = 24;
 const HIDDEN_OPACITY = 90; // Of a hidden app while choosing the apps shown
-const FILES_PROVIDER = 'org.gnome.Nautilus.desktop';
-const MAX_FILES = 5;
-const ROW_ICON_SIZE = 32;
 
 /** The menu page. Owned by `Ext` as `ext.menu`. */
 export class Menu {
@@ -44,17 +40,15 @@ export class Menu {
     private miniatures: St.Widget | null = null; // Stays in place and fades in; not set while the column is permanent
     private grab: any = null;
     private entry: St.Entry | null = null;
-    private calculation: St.Widget | null = null; // Holds the calculator's result above the grid
-    private result: string | null = null; // The calculator's result
     private grid: St.Widget | null = null;
-    private sections: St.BoxLayout | null = null; // The search results below the grid
     private columns = 1;
     private apps: Shell.App[] = [];
     private shown: Shell.App[] = []; // The apps in the grid, in order
     private editing = false; // Clicking an app toggles whether the grid shows it
     private target = 0; // Where the page is heading
-    private files: any = null; // Nautilus' search provider, if enabled in GNOME's search settings
-    private search: Gio.Cancellable | null = null; // Cancels the running file search
+    private sections: SearchSection[] = []; // In the order shown, above and below the grid
+    private results = new Map<SearchSection, { box: St.BoxLayout; results: SearchResult[] }>(); // While the page exists
+    private search: Gio.Cancellable | null = null; // Cancels the running search
     private swipe: any = null;
     private gnome_swipe_enabled = true;
 
@@ -63,8 +57,7 @@ export class Menu {
     }
 
     enable() {
-        this.files = RemoteSearch.loadRemoteSearchProviders(new Gio.Settings({ schema_id: 'org.gnome.desktop.search-providers' }))
-            .find((provider: any) => provider.appInfo.get_id() === FILES_PROVIDER) ?? null;
+        this.sections = [new CalculatorSection(), new FilesSection()];
 
         // GNOME's overview has its own three-finger swipe; it would open the overview.
         const gnome_swipe = (Main.overview as any)._swipeTracker;
@@ -105,7 +98,7 @@ export class Menu {
         const gnome_swipe = (Main.overview as any)._swipeTracker;
         if (gnome_swipe) gnome_swipe.enabled = this.gnome_swipe_enabled;
         this.close(false);
-        this.files = null;
+        this.sections = [];
     }
 
     toggle() {
@@ -182,13 +175,16 @@ export class Menu {
         });
         this.entry.set_primary_icon(new St.Icon({ style_class: 'search-entry-icon', icon_name: 'edit-find-symbolic' }));
         this.entry.clutter_text.connect('text-changed', () => {
-            this.calculate();
             this.fill_grid();
-            this.search_files();
+            this.search_sections();
         });
+        // Enter takes the first result: above the grid, in the grid, or below it.
         this.entry.clutter_text.connect('activate', () => {
-            if (this.result !== null) this.use_result();
+            const above = this.first_result(true);
+            const below = this.first_result(false);
+            if (above) this.activate(above);
             else if (this.shown.length > 0) this.launch(this.shown[0]);
+            else if (below) this.activate(below);
         });
         box.add_child(this.entry);
 
@@ -212,12 +208,14 @@ export class Menu {
         const grid_top = SPACING + this.entry.height + SPACING;
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
         this.grid = new St.Widget({ layout_manager: new Clutter.GridLayout() });
-        this.sections = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
         const content = new St.Viewport({ layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }) });
-        this.calculation = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
-        content.add_child(this.calculation);
         content.add_child(this.grid);
-        content.add_child(this.sections);
+        for (const section of this.sections) {
+            const section_box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
+            if (section.above) content.insert_child_below(section_box, this.grid);
+            else content.add_child(section_box);
+            this.results.set(section, { box: section_box, results: [] });
+        }
         const scroll = new St.ScrollView({
             style_class: 'lattice-app-grid',
             hscrollbar_policy: St.PolicyType.NEVER,
@@ -310,74 +308,62 @@ export class Menu {
         this.fill_grid();
     }
 
-    /** Shows the result when the search is a calculation. */
-    private calculate() {
-        this.result = calculate(this.entry!.text);
-        this.calculation!.destroy_all_children();
-        if (this.result === null) return;
-        const icon = new St.Icon({
-            gicon: new Gio.ThemedIcon({ names: ['org.gnome.Calculator', 'accessories-calculator'] }),
-            icon_size: ROW_ICON_SIZE,
-        });
-        const row = this.row(icon, `= ${this.result}`, _('Calculate on with the result'), () => this.use_result());
-        this.calculation!.add_child(row);
-    }
-
-    /** Without the clipboard: extensions.gnome.org would have the description announce its use. */
-    private use_result() {
-        const entry = this.entry!;
-        entry.text = this.result!;
-        entry.clutter_text.set_cursor_position(-1);
-        entry.grab_key_focus();
-    }
-
-    /**
-     * Lists the files matching the search, once Nautilus answers; a newer search cancels it.
-     * The previous files stay until then, so the list does not flicker while typing.
-     */
-    private async search_files() {
+    /** Asks every search section; each shows its results as soon as it has them. */
+    private search_sections() {
         this.search?.cancel();
-        const terms = this.entry!.text.trim().split(/\s+/).filter((term) => term);
-        if (!this.files || terms.length === 0) {
-            this.sections!.destroy_all_children();
-            return;
-        }
-
         const search = new Gio.Cancellable();
         this.search = search;
-        const ids = await this.files.getInitialResultSet(terms, search);
-        const metas = ids.length > 0 ? await this.files.getResultMetas(this.files.filterResults(ids, MAX_FILES), search) : [];
-        if (search.is_cancelled()) return;
-        this.sections!.destroy_all_children();
-        if (metas.length === 0) return;
+        const text = this.entry!.text.trim();
+        for (const [section, shown] of this.results) this.show_section(section, shown, text, search);
+    }
 
-        const section = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'lattice-menu-section' });
-        section.add_child(new St.Label({ text: _('Files'), style_class: 'lattice-menu-heading' }));
-        for (const meta of metas) {
-            section.add_child(this.row(meta.createIcon(ROW_ICON_SIZE), meta.name, meta.description, () => {
-                this.files.activateResult(meta.id, terms);
-                this.close();
-            }));
+    /** The previous results stay until the new ones are there, so a slow section does not flicker while typing. */
+    private async show_section(section: SearchSection, shown: { box: St.BoxLayout; results: SearchResult[] }, text: string, search: Gio.Cancellable) {
+        const results = text ? await section.search(text, search) : [];
+        if (search.is_cancelled()) return;
+        shown.results = results;
+        shown.box.destroy_all_children();
+        if (results.length === 0) return;
+        if (section.heading) shown.box.add_child(new St.Label({ text: section.heading, style_class: 'lattice-menu-heading' }));
+        for (const result of results) shown.box.add_child(this.row(result));
+    }
+
+    private first_result(above: boolean): SearchResult | undefined {
+        for (const [section, shown] of this.results) {
+            if (section.above === above && shown.results.length > 0) return shown.results[0];
         }
-        this.sections!.add_child(section);
+        return undefined;
     }
 
     /** A search result: icon, name and a line below it, as in GNOME's list results. */
-    private row(icon: St.Widget | null, name: string, description: string | undefined, activate: () => void): St.Button {
+    private row(result: SearchResult): St.Button {
         const box = new St.BoxLayout({ style_class: 'lattice-menu-row-box' });
-        if (icon) box.add_child(icon);
+        if (result.icon) box.add_child(result.icon);
         const text = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, y_align: Clutter.ActorAlign.CENTER });
-        text.add_child(new St.Label({ text: name }));
-        if (description) {
-            const label = new St.Label({ text: description, style_class: 'lattice-menu-row-description' });
+        text.add_child(new St.Label({ text: result.name }));
+        if (result.description) {
+            const label = new St.Label({ text: result.description, style_class: 'lattice-menu-row-description' });
             label.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
             text.add_child(label);
         }
         box.add_child(text);
 
         const button = new St.Button({ style_class: 'lattice-app', can_focus: true, x_expand: true, child: box });
-        button.connect('clicked', activate);
+        button.connect('clicked', () => this.activate(result));
         return button;
+    }
+
+    /** Runs a search result: it either closes the page or gives a new search text. */
+    private activate(result: SearchResult) {
+        const text = result.activate();
+        if (typeof text !== 'string') {
+            this.close();
+            return;
+        }
+        const entry = this.entry!;
+        entry.text = text;
+        entry.clutter_text.set_cursor_position(-1);
+        entry.grab_key_focus();
     }
 
     private launch(app: Shell.App) {
@@ -461,9 +447,7 @@ export class Menu {
         this.sheet = null;
         this.entry = null;
         this.grid = null;
-        this.sections = null;
-        this.calculation = null;
-        this.result = null;
+        this.results.clear();
         this.apps = [];
         this.shown = [];
         this.editing = false;

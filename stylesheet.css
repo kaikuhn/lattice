@@ -423,14 +423,10 @@
     background-color: rgba(128, 128, 128, 0.2);
 }
 
-/* Search results below the app grid */
-.lattice-menu-section {
-    padding-top: 16px;
-}
-
+/* Search results above and below the app grid */
 .lattice-menu-heading {
     font-weight: bold;
-    padding: 0 8px 8px 8px;
+    padding: 16px 8px 8px 8px;
 }
 
 .lattice-menu-row-box {
