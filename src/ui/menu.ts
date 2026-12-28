@@ -354,7 +354,7 @@ export class Menu {
      * It spans the full width, left-aligned, as a button only sized to its text
      * would be centered.
      */
-    private row(result: SearchResult): St.Button {
+    private row(result: SearchResult): St.Widget {
         const box = new St.BoxLayout({ style_class: 'lattice-menu-row-box', x_expand: true, x_align: Clutter.ActorAlign.FILL });
         if (result.icon) box.add_child(result.icon);
         const text = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER });
@@ -374,7 +374,23 @@ export class Menu {
             child: box,
         });
         button.connect('clicked', () => this.activate(result));
-        return button;
+        if (!result.secondary) return button;
+
+        const secondary = result.secondary;
+        const row = new St.BoxLayout({ x_expand: true });
+        row.add_child(button);
+        const extra = new St.Button({
+            style_class: 'lattice-app lattice-menu-row',
+            can_focus: true,
+            accessible_name: secondary.accessible_name,
+            child: new St.Icon({ icon_name: secondary.icon_name, icon_size: 16 }),
+        });
+        extra.connect('clicked', () => {
+            secondary.activate();
+            this.close();
+        });
+        row.add_child(extra);
+        return row;
     }
 
     /** Runs a search result: it either closes the page or gives a new search text. */

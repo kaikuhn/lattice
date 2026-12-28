@@ -16,6 +16,8 @@ export interface SearchResult {
     description?: string;
     /** Runs on a click or Enter. Returns a new search text, or nothing to close the menu page. */
     activate(): string | void;
+    /** A button at the right end of the row; a click runs it and closes the menu page. */
+    secondary?: { icon_name: string; accessible_name: string; activate(): void };
 }
 
 export interface SearchSection {
