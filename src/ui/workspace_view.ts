@@ -232,11 +232,15 @@ export class WorkspaceView {
 
     /**
      * Shows the column on the menu page `page`, and returns it. The permanent column
-     * needs no copy: it is chrome above the page, at the same place.
+     * needs no copy, only to be above the page, at the same place.
      */
     show_in_menu(page: St.Widget): St.Widget | null {
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || this.sidebar) return null;
+        if (!monitor) return null;
+        if (this.sidebar) {
+            Main.layoutManager.uiGroup.set_child_above_sibling(this.sidebar, page);
+            return null;
+        }
         this.close(false);
         this.column = this.create_column();
         this.place_column(this.column, monitor);
