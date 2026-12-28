@@ -159,13 +159,6 @@ export default class LatticePreferences extends ExtensionPreferences {
         overviewGroup.add(rightClickClose);
         settings.bind('miniature-right-click-close', rightClickClose as any, 'active', Gio.SettingsBindFlags.DEFAULT);
 
-        const switcherStyleRow = new Adw.SwitchRow({
-            title: _('Workspace Switcher Styling'),
-            subtitle: _('Customize the appearance and auto-scaling of the workspace thumbnails strip'),
-        });
-        overviewGroup.add(switcherStyleRow);
-        settings.bind('workspace-switcher-style', switcherStyleRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
-
         // Workspace Animation Style
         const wsAnimRow = new Adw.ComboRow({
             title: _('Workspace Switch Animation'),

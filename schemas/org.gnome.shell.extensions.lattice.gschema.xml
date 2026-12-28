@@ -37,11 +37,6 @@
         </key>
 
 
-        <key type="b" name="workspace-switcher-style">
-            <default>false</default>
-            <summary>Apply custom styling to the workspace switcher bar (GNOME 50+ only)</summary>
-        </key>
-
         <key type="b" name="workspace-number-indicator">
             <default>false</default>
             <summary>Show a workspace indicator on the top panel</summary>

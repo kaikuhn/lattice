@@ -47,7 +47,6 @@ import type { ExtEvent } from './core/events.js';
 import { Rectangle } from './utils/rectangle.js';
 import type { Indicator } from './ui/panel_settings.js';
 import type { WorkspaceNumberIndicator } from './ui/panel_settings.js';
-import { WorkspaceSwitcherStyle, isGnome50 } from './ui/workspace_switcher_style.js';
 import { WorkspaceAnimationManager } from './ui/workspace_animation.js';
 import type { AnimationStyle } from './ui/workspace_animation.js';
 import { WindowAnimationManager } from './ui/window_animation.js';
@@ -231,7 +230,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     auto_tiler: auto_tiler.AutoTiler | null = null; // Manages automatic tiling behaviors in the shell
 
-    workspace_switcher_style_handler: WorkspaceSwitcherStyle | null = null; // Optional workspace-switcher re-style (GNOME 50+ only)
     workspace_animation_handler: WorkspaceAnimationManager | null = null; // Optional static-wallpaper + window-swing animation
     window_animation_handler: WindowAnimationManager = new WindowAnimationManager();
 
@@ -358,17 +356,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this._settings_signal_ids.push([this.settings.shell, id3]);
         }
 
-        // Workspace switcher style — react to toggle and accent-color changes
-        const id_ws_style = this.settings.ext.connect('changed::workspace-switcher-style', () => {
-            this.toggle_workspace_switcher_style(this.settings.workspace_switcher_style());
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_ws_style]);
-
-        const id_ws_accent = this.settings.ext.connect('changed::hint-color-rgba', () => {
-            this.workspace_switcher_style_handler?.updateAccentColor(this.settings.hint_color_rgba());
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_ws_accent]);
-
         const id_ws_sidebar = this.settings.ext.connect('changed::workspace-sidebar', () => {
             this.workspace_view?.set_sidebar(this.settings.workspace_sidebar());
         });
@@ -460,7 +447,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this._settings_signal_ids.push([this.settings.ext, id_win_anim_dur]);
 
         // Initial application
-        this.toggle_workspace_switcher_style(this.settings.workspace_switcher_style(), false);
         this.toggle_workspace_animation(this.settings.workspace_animation_style() as AnimationStyle, false);
         this.window_animation_handler = new WindowAnimationManager(
             this.settings.window_animation_style() as WindowAnimationStyle,
@@ -613,11 +599,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.auto_tiler) {
             this.auto_tiler.destroy(this);
             this.auto_tiler = null;
-        }
-
-        if (this.workspace_switcher_style_handler) {
-            this.workspace_switcher_style_handler.disable();
-            this.workspace_switcher_style_handler = null;
         }
 
         if (this.workspace_animation_handler) {
@@ -2063,10 +2044,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler.disable();
             this.theme_consistency_handler = null;
         }
-        if (this.workspace_switcher_style_handler) {
-            this.workspace_switcher_style_handler.disable();
-            this.workspace_switcher_style_handler = null;
-        }
         if (this.panel_transparency_handler) {
             this.panel_transparency_handler.disable();
             this.panel_transparency_handler = null;
@@ -2167,11 +2144,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
         }
 
-        // 6. Restore workspace-switcher style if user had it enabled
-        if (isGnome50() && this.settings.workspace_switcher_style()) {
-            this.toggle_workspace_switcher_style(true, false);
-        }
-
         // 7b. Restore panel transparency if user had it enabled
         if (this.settings.panel_transparency()) {
             this.toggle_panel_transparency(true, false);
@@ -2247,27 +2219,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             if (this.settings.active_hint()) {
                 this.borders.show_border_on_focused();
             }
-        }
-    }
-
-    /** Enables or disables the workspace-switcher style (GNOME 50+ only). */
-    toggle_workspace_switcher_style(enabled: boolean, save: boolean = true) {
-        if (!isGnome50()) return;
-
-        if (enabled) {
-            if (!this.workspace_switcher_style_handler) {
-                this.workspace_switcher_style_handler = new WorkspaceSwitcherStyle(
-                    this.settings.hint_color_rgba(),
-                );
-            }
-            this.workspace_switcher_style_handler.enable();
-        } else {
-            this.workspace_switcher_style_handler?.disable();
-            this.workspace_switcher_style_handler = null;
-        }
-
-        if (save) {
-            this.settings.set_workspace_switcher_style(enabled);
         }
     }
 
@@ -2818,11 +2769,6 @@ export default class LatticeExtension extends Extension {
                 // Reconstruct tiling tree from current window positions without repositioning.
                 ext.auto_tile_on(false, false);
             }
-        }
-
-        // Activate workspace-switcher style if enabled and on GNOME 50+
-        if (isGnome50() && ext.settings.workspace_switcher_style()) {
-            ext.toggle_workspace_switcher_style(true);
         }
 
         // OSK visibility must live here, not inside Ext, so signals_remove() cannot disconnect this listener.

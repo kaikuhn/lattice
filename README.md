@@ -58,17 +58,6 @@ A smooth animated border highlights your currently focused window. It picks up y
 - Flexible tint targets: tint only the focused window, or apply it to all tiled windows on the workspace.
 - Flicker-free stability: enhanced focus detection and guard clauses prevent visual flickering or redundant border updates during rapid window switching and mouse interactions.
 
-### Workspace Switcher Styling (GNOME 48+)
-
-Replaces the default workspace thumbnail bar in the overview with a fully customized version:
-
-- Auto-scaling thumbnails: the thumbnail size is calculated automatically based on your screen width and how many workspaces you have open, so they always fit without overflowing.
-- Auto-scroll to active workspace: the strip scrolls to keep the current workspace in view when you switch.
-- Rescales live: when you add or remove a workspace, the thumbnails resize instantly.
-- Transparent background: the thumbnail strip background is fully transparent so it blends with your wallpaper.
-- Accent color border: the active workspace thumbnail gets a colored border using your GNOME accent color.
-- Rounded corners: configurable corner radius on each workspace card.
-
 ### Interactive Panel Workspace Switcher
 
 An optional, highly interactive workspace switcher that replaces the default GNOME panel dots and indicators:

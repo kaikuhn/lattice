@@ -105,7 +105,6 @@ const ACTIVE_HINT_OVERLAY_OPACITY = 'active-hint-overlay-opacity';
 const ACTIVE_HINT_OVERLAY_COLOR_RGBA = 'active-hint-overlay-color-rgba';
 
 const ACTIVE_HINT_OVERLAY_ALL_WINDOWS = 'active-hint-overlay-all-windows';
-const WORKSPACE_SWITCHER_STYLE = 'workspace-switcher-style';
 const WORKSPACE_NUMBER_INDICATOR = 'workspace-number-indicator';
 const WORKSPACE_INDICATOR_STYLE = 'workspace-indicator-style';
 const WORKSPACE_INDICATOR_ACTIVE_STYLE = 'workspace-indicator-active-style';
@@ -335,10 +334,6 @@ export class ExtensionSettings {
 
     active_hint_overlay_all_windows(): boolean {
         return this.ext.get_boolean(ACTIVE_HINT_OVERLAY_ALL_WINDOWS);
-    }
-
-    workspace_switcher_style(): boolean {
-        return this.ext.get_boolean(WORKSPACE_SWITCHER_STYLE);
     }
 
     workspace_number_indicator(): boolean {
@@ -587,10 +582,6 @@ export class ExtensionSettings {
 
     set_active_hint_overlay_all_windows(set: boolean) {
         this.ext.set_boolean(ACTIVE_HINT_OVERLAY_ALL_WINDOWS, set);
-    }
-
-    set_workspace_switcher_style(set: boolean) {
-        this.ext.set_boolean(WORKSPACE_SWITCHER_STYLE, set);
     }
 
     set_workspace_number_indicator(set: boolean) {
