@@ -1841,18 +1841,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.register_fn(() => this.drag.on_grab_end(win, op));
         });
 
-        this.connect(overview as any, 'window-drag-begin', (_, win) => {
-            this.drag.on_grab_start(win, 1);
-        });
-
-        this.connect(overview as any, 'window-drag-end', (_, win) => {
-            this.register_fn(() => this.drag.on_grab_end(win));
-        });
-
-        this.connect(overview as any, 'window-drag-cancelled', () => {
-            this.drag.unset_grab_op();
-        });
-
         this.connect(wim, 'switch-workspace', () => {
             this.borders.hide_all_borders(true);
         });

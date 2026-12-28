@@ -1,5 +1,5 @@
 /**
- * Mouse drag and drop of windows, both on the desktop and from the overview.
+ * Mouse drag and drop of windows.
  *
  * While a tiled window is dragged, a preview overlay shows where it would be
  * placed if dropped. On drop the window is re-attached to the tree, or, if
@@ -20,10 +20,8 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Tags from '../utils/tags.js';
 import type { Ext } from '../extension.js';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const { cursor_rect, is_keyboard_op, is_resize_op, is_move_op } = Lib;
-const { overview } = Main;
 
 /** Drag and drop handling. Owned by `Ext` as `ext.drag`; the current grab is stored in `ext.grab_op`. */
 export class Drag {
@@ -33,10 +31,10 @@ export class Drag {
         this.ext = ext;
     }
 
-    /** Triggered when a grab operation has been ended. `op` is undefined for drags from the overview. */
-    on_grab_end(meta: Meta.Window, op?: any, drop_cursor?: Rect.Rectangle) {
-        // Guard: Skip if grab_op is null on a non-overview drag to prevent handling a double-fired drop.
-        if (this.ext.grab_op === null && op !== undefined) {
+    /** Triggered when a grab operation has been ended. */
+    on_grab_end(meta: Meta.Window, op: any, drop_cursor?: Rect.Rectangle) {
+        // Guard: Skip if grab_op is null to prevent handling a double-fired drop.
+        if (this.ext.grab_op === null) {
             return;
         }
 
@@ -63,15 +61,13 @@ export class Drag {
     /**
      * Handles the drop of a tilable window.
      *
-     * - From the overview: dropped on its own monitor, the window is re-tiled in
-     *   place; otherwise it is attached where it was dropped.
      * - Moved with the mouse: it is attached to the window or monitor under the
      *   cursor, or re-tiled in place if it was dropped on its old position.
      * - Resized with the mouse: the split ratios of its forks follow the new size.
      *
      * Floating windows are snapped to the grid if that setting is on.
      */
-    on_grab_end_(win: Window.ShellWindow, op?: any, drop_cursor?: Rect.Rectangle) {
+    on_grab_end_(win: Window.ShellWindow, op: any, drop_cursor?: Rect.Rectangle) {
         this.ext.moved_by_mouse = true;
         this.ext.size_signals_unblock(win);
 
@@ -85,28 +81,6 @@ export class Drag {
         }
 
         const grab_op = this.ext.grab_op;
-
-        if (this.ext.auto_tiler && op === undefined) {
-            const is_floating = this.ext.contains_tag(win.entity, Tags.Floating);
-            const mon = this.ext.monitors.get(win.entity);
-            if (mon) {
-                const rect = win.meta.get_work_area_for_monitor(mon[0]);
-                const drop_cur = drop_cursor ?? cursor_rect();
-                if (rect && Rect.Rectangle.from_meta(rect as any).contains(drop_cur)) {
-                    if (is_floating) {
-                        if (this.ext.settings.snap_to_grid()) {
-                            this.ext.tiler.snap(this.ext, win);
-                        }
-                    } else {
-                        this.ext.auto_tiler.reflow(this.ext, win.entity);
-                    }
-                } else {
-                    this.ext.auto_tiler.on_drop(this.ext, win, true, drop_cursor);
-                }
-            }
-
-            return;
-        }
 
         if (!(grab_op && Ecs.entity_eq(grab_op.entity, win.entity))) {
             log.error(`grabbed entity is not the same as the one that was dropped`);
@@ -200,7 +174,7 @@ export class Drag {
 
                 /** Display an overlay indicating where the window will be placed if dropped */
 
-                if (overview.visible || !win || is_keyboard_op(op) || is_resize_op(op)) return;
+                if (!win || is_keyboard_op(op) || is_resize_op(op)) return;
 
                 const workspace = this.ext.active_workspace();
 
