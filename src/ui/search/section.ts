@@ -21,7 +21,7 @@ export interface SearchResult {
 }
 
 export interface SearchSection {
-    heading: string | null; // Shown above the results
+    heading: string; // Shown above the results
     above: boolean; // Shown above the app grid, rather than below it
     /** The results for the search `text`, which is never empty. A newer search cancels `cancellable`. */
     search(text: string, cancellable: Gio.Cancellable): SearchResult[] | Promise<SearchResult[]>;

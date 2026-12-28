@@ -7,7 +7,7 @@ import { calculate } from '../../utils/calc.js';
 import { RESULT_ICON_SIZE, type SearchResult, type SearchSection } from './section.js';
 
 export class CalculatorSection implements SearchSection {
-    heading = null;
+    heading = _('Calculator');
     above = true;
 
     search(text: string): SearchResult[] {

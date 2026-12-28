@@ -43,6 +43,25 @@ function separator(): St.BoxLayout {
     return line;
 }
 
+/**
+ * A block of the page: a separating line, a heading and the content below.
+ * The page shows the line only between two visible blocks.
+ */
+function block(heading: string, content: St.Widget): St.BoxLayout {
+    const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
+    box.add_child(separator());
+    box.add_child(new St.Label({ text: heading, style_class: 'lattice-menu-heading' }));
+    box.add_child(content);
+    return box;
+}
+
+/** A search section's block on the page and the results it shows. */
+interface Shown {
+    block: St.BoxLayout;
+    body: St.BoxLayout; // The rows
+    results: SearchResult[];
+}
+
 /** The menu page. Owned by `Ext` as `ext.menu`. */
 export class Menu {
     private ext: Ext;
@@ -58,7 +77,8 @@ export class Menu {
     private editing = false; // Clicking an app toggles whether the grid shows it
     private target = 0; // Where the page is heading
     private sections: SearchSection[] = []; // In the order shown, above and below the grid
-    private results = new Map<SearchSection, { box: St.BoxLayout; results: SearchResult[] }>(); // While the page exists
+    private content: St.Viewport | null = null; // The blocks: the apps and the search sections
+    private results = new Map<SearchSection, Shown>(); // While the page exists
     private search: Gio.Cancellable | null = null; // Cancels the running search
     private swipe: any = null;
     private gnome_swipe_enabled = true;
@@ -220,12 +240,16 @@ export class Menu {
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
         this.grid = new St.Widget({ layout_manager: new Clutter.GridLayout() });
         const content = new St.Viewport({ layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }) });
-        content.add_child(this.grid);
+        this.content = content;
+        const apps = block(_('Applications'), this.grid);
+        content.add_child(apps);
         for (const section of this.sections) {
-            const section_box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
-            if (section.above) content.insert_child_below(section_box, this.grid);
-            else content.add_child(section_box);
-            this.results.set(section, { box: section_box, results: [] });
+            const body = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
+            const section_block = block(section.heading, body);
+            section_block.visible = false;
+            if (section.above) content.insert_child_below(section_block, apps);
+            else content.add_child(section_block);
+            this.results.set(section, { block: section_block, body, results: [] });
         }
         const scroll = new St.ScrollView({
             style_class: 'lattice-app-grid',
@@ -289,6 +313,18 @@ export class Menu {
             if (this.editing && hidden.includes(app.get_id())) tile.opacity = HIDDEN_OPACITY;
             layout.attach(tile, i % this.columns, Math.floor(i / this.columns), 1, 1);
         });
+        grid.get_parent()!.visible = this.shown.length > 0;
+        this.update_separators();
+    }
+
+    /** One line between two visible blocks, none above the first. */
+    private update_separators() {
+        let first = true;
+        for (const child of this.content!.get_children()) {
+            if (!child.visible) continue;
+            child.get_first_child()!.visible = !first;
+            first = false;
+        }
     }
 
     private tile(app: Shell.App): St.Button {
@@ -329,17 +365,14 @@ export class Menu {
     }
 
     /** The previous results stay until the new ones are there, so a slow section does not flicker while typing. */
-    private async show_section(section: SearchSection, shown: { box: St.BoxLayout; results: SearchResult[] }, text: string, search: Gio.Cancellable) {
+    private async show_section(section: SearchSection, shown: Shown, text: string, search: Gio.Cancellable) {
         const results = text ? await section.search(text, search) : [];
         if (search.is_cancelled()) return;
         shown.results = results;
-        shown.box.destroy_all_children();
-        if (results.length === 0) return;
-        // The line separates the section from the app grid.
-        if (!section.above) shown.box.add_child(separator());
-        if (section.heading) shown.box.add_child(new St.Label({ text: section.heading, style_class: 'lattice-menu-heading' }));
-        for (const result of results) shown.box.add_child(this.row(result));
-        if (section.above) shown.box.add_child(separator());
+        shown.body.destroy_all_children();
+        for (const result of results) shown.body.add_child(this.row(result));
+        shown.block.visible = results.length > 0;
+        this.update_separators();
     }
 
     private first_result(above: boolean): SearchResult | undefined {
@@ -487,6 +520,7 @@ export class Menu {
         this.sheet = null;
         this.entry = null;
         this.grid = null;
+        this.content = null;
         this.results.clear();
         this.apps = [];
         this.shown = [];
