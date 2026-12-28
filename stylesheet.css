@@ -423,6 +423,12 @@
     background-color: rgba(128, 128, 128, 0.2);
 }
 
+/* The eye button while choosing the apps shown */
+.lattice-app:checked {
+    background-color: -st-accent-color;
+    color: white;
+}
+
 .lattice-app-label {
     padding-top: 8px;
 }

@@ -126,6 +126,7 @@ const WINDOW_ANIMATION_DURATION = 'window-animation-duration';
 const THEME_CONSISTENCY_STYLE = 'theme-consistency-style';
 const WORKSPACE_SIDEBAR = 'workspace-sidebar';
 const MINIATURE_RIGHT_CLICK_CLOSE = 'miniature-right-click-close';
+const MENU_HIDDEN_APPS = 'menu-hidden-apps';
 const SHOW_MINIMIZE_MAXIMIZE_BUTTONS = 'show-minimize-maximize-buttons';
 const SHOW_CLOSE_BUTTON = 'show-close-button';
 const PANEL_TRANSPARENCY = 'panel-transparency';
@@ -421,6 +422,14 @@ export class ExtensionSettings {
 
     miniature_right_click_close(): boolean {
         return this.ext.get_boolean(MINIATURE_RIGHT_CLICK_CLOSE);
+    }
+
+    menu_hidden_apps(): string[] {
+        return this.ext.get_strv(MENU_HIDDEN_APPS);
+    }
+
+    set_menu_hidden_apps(ids: string[]) {
+        this.ext.set_strv(MENU_HIDDEN_APPS, ids);
     }
 
     show_minimize_maximize_buttons(): boolean {

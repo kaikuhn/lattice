@@ -4,7 +4,9 @@
  * swipe up all open it. The workspace slides up and the page follows it from
  * below; a swipe follows the fingers. On the left the page shows the workspace
  * miniatures, where they are on the workspace; on the right, in a box like a
- * tiled window, a search box and a grid of the installed apps.
+ * tiled window, a search box and a grid of the installed apps. The eye button
+ * beside the search box switches to choosing which apps the grid shows; the
+ * search still finds the hidden ones.
  */
 
 import Clutter from 'gi://Clutter';
@@ -23,6 +25,7 @@ const SEARCH_WIDTH = 480; // At most
 const TILE_SIZE = 128; // Width and height of an app button
 const ICON_SIZE = 64;
 const SPACING = 24;
+const HIDDEN_OPACITY = 90; // Of a hidden app while choosing the apps shown
 
 /** The menu page. Owned by `Ext` as `ext.menu`. */
 export class Menu {
@@ -36,6 +39,7 @@ export class Menu {
     private columns = 1;
     private apps: Shell.App[] = [];
     private shown: Shell.App[] = []; // The apps in the grid, in order
+    private editing = false; // Clicking an app toggles whether the grid shows it
     private target = 0; // Where the page is heading
     private swipe: any = null;
     private gnome_swipe_enabled = true;
@@ -165,6 +169,23 @@ export class Menu {
         });
         box.add_child(this.entry);
 
+        const eye = new St.Button({
+            style_class: 'lattice-app',
+            can_focus: true,
+            toggle_mode: true,
+            child: new St.Icon({ icon_name: 'view-reveal-symbolic', icon_size: 16 }),
+            accessible_name: _('Choose the apps shown'),
+            x: box.width - SPACING - this.entry.height,
+            y: SPACING,
+            width: this.entry.height,
+            height: this.entry.height,
+        });
+        eye.connect('notify::checked', () => {
+            this.editing = eye.checked;
+            this.fill_grid();
+        });
+        box.add_child(eye);
+
         const grid_top = SPACING + this.entry.height + SPACING;
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
         this.grid = new St.Viewport({ layout_manager: new Clutter.GridLayout() });
@@ -204,23 +225,31 @@ export class Menu {
         this.set_progress(0);
     }
 
-    /** Shows all apps, or those matching the search, with GNOME's app search. */
+    /**
+     * Shows the apps not hidden, or those matching the search, with GNOME's app search.
+     * While choosing the apps shown, the hidden ones are shown faded.
+     */
     private fill_grid() {
+        const hidden = this.ext.settings.menu_hidden_apps();
         const text = this.entry!.text.trim();
         if (text) {
             const app_system = Shell.AppSystem.get_default();
             this.shown = Shell.AppSystem.search(text).flat()
                 .map((id) => app_system.lookup_app(id))
                 .filter((app): app is Shell.App => app !== null && app.app_info?.should_show() !== false);
-        } else {
+        } else if (this.editing) {
             this.shown = this.apps;
+        } else {
+            this.shown = this.apps.filter((app) => !hidden.includes(app.get_id()));
         }
 
         const grid = this.grid!;
         grid.destroy_all_children();
         const layout = grid.layout_manager as Clutter.GridLayout;
         this.shown.forEach((app, i) => {
-            layout.attach(this.tile(app), i % this.columns, Math.floor(i / this.columns), 1, 1);
+            const tile = this.tile(app);
+            if (this.editing && hidden.includes(app.get_id())) tile.opacity = HIDDEN_OPACITY;
+            layout.attach(tile, i % this.columns, Math.floor(i / this.columns), 1, 1);
         });
     }
 
@@ -238,8 +267,18 @@ export class Menu {
             height: TILE_SIZE,
             child: box,
         });
-        button.connect('clicked', () => this.launch(app));
+        button.connect('clicked', () => {
+            if (this.editing) this.toggle_hidden(app);
+            else this.launch(app);
+        });
         return button;
+    }
+
+    private toggle_hidden(app: Shell.App) {
+        const hidden = this.ext.settings.menu_hidden_apps();
+        const id = app.get_id();
+        this.ext.settings.set_menu_hidden_apps(hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id]);
+        this.fill_grid();
     }
 
     private launch(app: Shell.App) {
@@ -323,6 +362,7 @@ export class Menu {
         this.grid = null;
         this.apps = [];
         this.shown = [];
+        this.editing = false;
         this.ext.borders.show_border_on_focused();
     }
 }
