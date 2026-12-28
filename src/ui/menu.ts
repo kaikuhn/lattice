@@ -32,6 +32,17 @@ const ICON_SIZE = 64;
 const SPACING = 24;
 const HIDDEN_OPACITY = 90; // Of a hidden app while choosing the apps shown
 
+/**
+ * A thin line that fades out towards both ends. St draws a gradient between two
+ * colours only, so it is made of two halves.
+ */
+function separator(): St.BoxLayout {
+    const line = new St.BoxLayout({ style_class: 'lattice-menu-separator', x_expand: true });
+    line.add_child(new St.Widget({ style_class: 'lattice-menu-separator-left', x_expand: true }));
+    line.add_child(new St.Widget({ style_class: 'lattice-menu-separator-right', x_expand: true }));
+    return line;
+}
+
 /** The menu page. Owned by `Ext` as `ext.menu`. */
 export class Menu {
     private ext: Ext;
@@ -324,8 +335,11 @@ export class Menu {
         shown.results = results;
         shown.box.destroy_all_children();
         if (results.length === 0) return;
+        // The line separates the section from the app grid.
+        if (!section.above) shown.box.add_child(separator());
         if (section.heading) shown.box.add_child(new St.Label({ text: section.heading, style_class: 'lattice-menu-heading' }));
         for (const result of results) shown.box.add_child(this.row(result));
+        if (section.above) shown.box.add_child(separator());
     }
 
     private first_result(above: boolean): SearchResult | undefined {

@@ -431,11 +431,32 @@
 /* Search results above and below the app grid */
 .lattice-menu-heading {
     font-weight: bold;
-    padding: 16px 8px 8px 8px;
+    padding: 0 8px 8px 8px;
 }
 
 .lattice-menu-row {
     padding: 12px;
+}
+
+/* Between the app grid and a search section: a line fading out to both ends */
+.lattice-menu-separator {
+    margin: 12px 0;
+}
+
+.lattice-menu-separator-left,
+.lattice-menu-separator-right {
+    height: 1px;
+    background-gradient-direction: horizontal;
+}
+
+.lattice-menu-separator-left {
+    background-gradient-start: rgba(128, 128, 128, 0);
+    background-gradient-end: rgba(128, 128, 128, 0.6);
+}
+
+.lattice-menu-separator-right {
+    background-gradient-start: rgba(128, 128, 128, 0.6);
+    background-gradient-end: rgba(128, 128, 128, 0);
 }
 
 .lattice-menu-row-box {
