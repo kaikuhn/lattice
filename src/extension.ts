@@ -107,6 +107,7 @@ const {
 } = Main;
 
 import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
+import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 import * as Tags from './utils/tags.js';
 import { get_current_path } from './utils/paths.js';
 
@@ -123,6 +124,7 @@ interface Injection {
     object: any;
     method: string;
     func: any;
+    descriptor?: PropertyDescriptor; // Set for a replaced getter, see inject_getter()
 }
 
 /**
@@ -1065,6 +1067,13 @@ export class Ext extends Ecs.System<ExtEvent> {
         object[method] = func;
     }
 
+    /** Like inject(), for a getter: assigning to a property that only has a getter throws. */
+    inject_getter(object: any, name: string, get: () => any) {
+        const descriptor = Object.getOwnPropertyDescriptor(object, name)!;
+        this.injections.push({ object, method: name, func: null, descriptor });
+        Object.defineProperty(object, name, { ...descriptor, get });
+    }
+
     injections_add() {
         // Shell inserts a workspace by moving every later window one by one; renumber
         // the trees so those moves are not treated as individual window moves.
@@ -1085,11 +1094,18 @@ export class Ext extends Ecs.System<ExtEvent> {
         // toggle(); while it is replaced, GNOME's overview itself never opens.
         this.inject(Main.overview, 'show', () => this.menu?.open());
         this.inject(Main.overview, 'toggle', () => this.menu?.toggle());
+
+        // Workspaces side by side while switching, without the grey gap GNOME puts
+        // between them: the distance between two workspaces is the monitor's size.
+        this.inject_getter((WorkspaceAnimation as any).MonitorGroup.prototype, 'baseDistance', function (this: any) {
+            return wom.layout_rows === -1 ? this._monitor.height : this._monitor.width;
+        });
     }
 
     injections_remove() {
-        for (const { object, method, func } of this.injections.splice(0)) {
-            object[method] = func;
+        for (const { object, method, func, descriptor } of this.injections.splice(0)) {
+            if (descriptor) Object.defineProperty(object, method, descriptor);
+            else object[method] = func;
         }
     }
 
