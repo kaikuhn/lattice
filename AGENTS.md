@@ -23,7 +23,7 @@ Rules for AI coding agents (Claude Code, Copilot, Cursor, Gemini, Codex, and sim
 | `src/core/` | Small base pieces (`ecs`, `arena`, `events`). |
 | `src/window/` | Per-window logic: focus, movement, grab ops, tint. Also `drag.ts` (`ext.drag`, drag and drop) and `borders.ts` (`ext.borders`, active-hint borders). |
 | `src/system/` | Settings, keybindings, scheduler, executor, D-Bus. Also `workspaces.ts` (`ext.workspaces`), `gaps.ts` (`ext.gaps`), `display_config.ts` (`ext.display_config`, monitor changes) and `exceptions.ts` (`ext.exceptions`). |
-| `src/ui/` | Panel, overview, animations, theme consistency, skip-taskbar and window-attention patches. |
+| `src/ui/` | Panel, animations, theme consistency, skip-taskbar and window-attention patches. Also `menu.ts` (`ext.menu`, the menu page that replaces GNOME's overview), `workspace_view.ts` (`ext.workspace_view`, the workspace miniatures) and `search/` (the menu page's search sections; add one by implementing `SearchSection` in `search/section.ts`). |
 | `src/floating_exceptions/` | Floating exception app list and its dialog. It runs as a separate gjs process, so do not import `Ext` code there. |
 | `src/prefs.ts` | Preferences window. |
 | `src/utils/` | Shared helpers: `log.ts`, `result.ts`, `geom.ts`, `rectangle.ts`, and others. Look here before writing a new helper. |

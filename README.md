@@ -52,7 +52,7 @@ Lattice brings its own page instead of GNOME's Activities overview. The Super ke
 
 - Workspace miniatures on the left, at the same place as on the desktop.
 - All apps on the right, sorted alphabetically. The eye button next to the search box lets you choose which apps the grid shows; hidden apps are still found by the search.
-- Search for apps, files (through Nautilus, as in GNOME's overview) and calculations. A calculation such as `2+3*4` shows its result; click it or press Enter to continue calculating with it.
+- Search for apps, files in your home folder (from GNOME's search index, LocalSearch; set its folders under Settings → Search) and calculations. The folder button next to a file shows it in the file manager. A calculation such as `2+3*4` shows its result; click it or press Enter to continue calculating with it.
 
 ### Workspace Miniatures
 
