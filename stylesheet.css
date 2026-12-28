@@ -407,10 +407,6 @@
 }
 
 /* ── Menu page (src/ui/menu.ts) ───────────────────────────────── */
-.lattice-menu-shade {
-    background-color: rgba(0, 0, 0, 0.55);
-}
-
 /* Fades out the app grid's top and bottom edge where more apps are scrolled away */
 .lattice-app-grid {
     -st-vfade-offset: 48px;
@@ -419,12 +415,12 @@
 .lattice-app {
     border-radius: 16px;
     padding: 8px;
-    color: white;
 }
 
 .lattice-app:hover,
 .lattice-app:focus {
-    background-color: rgba(255, 255, 255, 0.12);
+    /* Grey works on light and dark themes alike */
+    background-color: rgba(128, 128, 128, 0.2);
 }
 
 .lattice-app-label {

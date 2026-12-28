@@ -117,6 +117,18 @@ function open_gap(column: Column, index: number) {
     });
 }
 
+/**
+ * A box styled like a tiled window, for the column and the menu page: the theme's
+ * popup style gives it GNOME's colours, with the corner radius of the window borders.
+ */
+export function window_box(ext: Ext): St.Widget {
+    return new St.Widget({
+        style_class: 'popup-menu-content',
+        style: `padding: 0; border-radius: ${ext.settings.active_hint_border_radius()}px;`,
+        reactive: true,
+    });
+}
+
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
 export class WorkspaceView {
     private ext: Ext;
@@ -191,18 +203,6 @@ export class WorkspaceView {
         else if (!this.sidebar) this.open();
     }
 
-    /**
-     * The column, styled like a tiled window: the theme's popup style gives it
-     * GNOME's colours, with the corner radius of the window borders.
-     */
-    private create_column(): St.Widget {
-        return new St.Widget({
-            style_class: 'popup-menu-content',
-            style: `padding: 0; border-radius: ${this.ext.settings.active_hint_border_radius()}px;`,
-            reactive: true,
-        });
-    }
-
     /** Width of the column, including the spacing around the miniatures. */
     private column_width(monitor: any): number {
         return Math.round(monitor.width * COLUMN_FRACTION) + 2 * SPACING;
@@ -242,7 +242,7 @@ export class WorkspaceView {
             return null;
         }
         this.close(false);
-        this.column = this.create_column();
+        this.column = window_box(this.ext);
         this.place_column(this.column, monitor);
         page.add_child(this.column);
         this.update();
@@ -270,7 +270,7 @@ export class WorkspaceView {
         on_click(backdrop, () => this.close());
         this.view.add_child(backdrop);
 
-        this.column = this.create_column();
+        this.column = window_box(this.ext);
         this.place_column(this.column, monitor);
         this.column.translation_x = -(this.column.x + this.column.width);
         this.view.add_child(this.column);
@@ -329,7 +329,7 @@ export class WorkspaceView {
         if (enabled && !this.sidebar) {
             this.close(false);
             this.sidebar = new St.Widget();
-            this.column = this.create_column();
+            this.column = window_box(this.ext);
             this.sidebar.add_child(this.column);
             Main.layoutManager.addChrome(this.sidebar, { affectsStruts: true, trackFullscreen: true });
         } else if (!enabled && this.sidebar) {

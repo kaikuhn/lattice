@@ -3,8 +3,8 @@
  * corner, the Activities button, GNOME's overview shortcuts and a three-finger
  * swipe up all open it. The workspace slides up and the page follows it from
  * below; a swipe follows the fingers. On the left the page shows the workspace
- * miniatures, where they are on the workspace; on the right a search box and a
- * grid of the installed apps.
+ * miniatures, where they are on the workspace; on the right, in a box like a
+ * tiled window, a search box and a grid of the installed apps.
  */
 
 import Clutter from 'gi://Clutter';
@@ -16,6 +16,7 @@ import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
+import { window_box } from './workspace_view.js';
 
 const SLIDE_TIME = 250; // ms
 const SEARCH_WIDTH = 480; // At most
@@ -136,26 +137,25 @@ export class Menu {
             vignette: false,
         });
         this.page.connect('destroy', () => bg_manager.destroy());
-        this.sheet.add_child(new St.Widget({
-            style_class: 'lattice-menu-shade',
-            width: monitor.width,
-            height: monitor.height,
-        }));
+        // The search and the grid sit in a box placed like a tiled window beside the miniatures.
+        const area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(monitor.index);
+        const column = this.ext.workspace_view?.column_box(monitor);
+        const left = column ? column.x + column.width + this.ext.gap_outer : area.x - monitor.x + this.ext.gap_outer;
+        const top = area.y - monitor.y + this.ext.gap_top;
+        const box = window_box(this.ext);
+        box.set_position(left, top);
+        box.set_size(area.x - monitor.x + area.width - this.ext.gap_outer - left, area.y - monitor.y + area.height - this.ext.gap_outer - top);
+        this.sheet.add_child(box);
 
-        // The search and the grid use the space right of the miniatures, from their top to their bottom.
-        const box = this.ext.workspace_view?.column_box(monitor);
-        const left = box ? box.x + box.width + SPACING : SPACING;
-        const top = box ? box.y : Main.layoutManager.panelBox.height + SPACING;
-        const bottom = box ? box.y + box.height : monitor.height - SPACING;
-        const width = monitor.width - left - SPACING;
+        const width = box.width - 2 * SPACING;
         const search_width = Math.min(SEARCH_WIDTH, width);
         this.entry = new St.Entry({
             style_class: 'search-entry',
             hint_text: _('Type to search'),
             can_focus: true,
             track_hover: true,
-            x: left + Math.round((width - search_width) / 2),
-            y: top,
+            x: SPACING + Math.round((width - search_width) / 2),
+            y: SPACING,
             width: search_width,
         });
         this.entry.set_primary_icon(new St.Icon({ style_class: 'search-entry-icon', icon_name: 'edit-find-symbolic' }));
@@ -163,22 +163,22 @@ export class Menu {
         this.entry.clutter_text.connect('activate', () => {
             if (this.shown.length > 0) this.launch(this.shown[0]);
         });
-        this.sheet.add_child(this.entry);
+        box.add_child(this.entry);
 
-        const grid_top = top + this.entry.height + SPACING;
+        const grid_top = SPACING + this.entry.height + SPACING;
         this.columns = Math.max(1, Math.floor(width / TILE_SIZE));
         this.grid = new St.Viewport({ layout_manager: new Clutter.GridLayout() });
         const scroll = new St.ScrollView({
             style_class: 'lattice-app-grid',
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
-            x: left + Math.round((width - this.columns * TILE_SIZE) / 2),
+            x: SPACING + Math.round((width - this.columns * TILE_SIZE) / 2),
             y: grid_top,
             width: this.columns * TILE_SIZE,
-            height: bottom - grid_top,
+            height: box.height - grid_top - SPACING,
             child: this.grid,
         });
-        this.sheet.add_child(scroll);
+        box.add_child(scroll);
 
         // Escape first clears the search, then closes the page.
         this.page.connect('key-press-event', (_actor: Clutter.Actor, event: Clutter.Event) => {
