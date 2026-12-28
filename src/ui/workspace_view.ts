@@ -47,7 +47,7 @@ const wom = (global as any).workspace_manager;
  * GNOME 49 and later handle clicks with Clutter gestures. GNOME 48 has none, and
  * its drag code lets the button release through when no drag started.
  */
-function on_click(actor: Clutter.Actor, callback: () => void, button: number = Clutter.BUTTON_PRIMARY) {
+export function on_click(actor: Clutter.Actor, callback: () => void, button: number = Clutter.BUTTON_PRIMARY) {
     const ClickGesture = (Clutter as any).ClickGesture;
     if (ClickGesture) {
         const gesture = new ClickGesture();

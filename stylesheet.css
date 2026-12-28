@@ -406,6 +406,11 @@
     border-radius: 2px;
 }
 
+/* Hint while picking a window for a floating exception (src/system/exceptions.ts) */
+.lattice-pick-hint {
+    padding: 12px 18px;
+}
+
 /* ── Menu page (src/ui/menu.ts) ───────────────────────────────── */
 /* Fades out the app grid's top and bottom edge where more apps are scrolled away */
 .lattice-app-grid {

@@ -613,6 +613,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.panel_transparency_handler = null;
         }
 
+        this.exceptions.cancel_pick();
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
@@ -1194,10 +1195,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         scheduler.setForeground(win.meta);
 
         this.size_signals_unblock(win);
-
-        if (this.exceptions.exception_selecting) {
-            this.exceptions.exception_add(win);
-        }
 
         // Track history of focused windows, but do not permit duplicates.
         if (this.prev_focused[1] !== win.entity) {
@@ -2031,6 +2028,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.window_buttons_manager.disable();
             this.window_buttons_manager = null;
         }
+        this.exceptions.cancel_pick();
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
