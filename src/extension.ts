@@ -1067,6 +1067,14 @@ export class Ext extends Ecs.System<ExtEvent> {
         // toggle(); while it is replaced, GNOME's overview itself never opens.
         this.inject(Main.overview, 'show', () => this.menu?.open());
         this.inject(Main.overview, 'toggle', () => this.menu?.toggle());
+        // GNOME leaves its overview with hide() whenever it brings up a window or an app
+        // (notifications, the calendar, app shortcuts and more); leave the menu page then
+        // too. GNOME's own overview can still be up from the login animation; hide that.
+        const hide = Main.overview.hide;
+        this.inject(Main.overview, 'hide', () => {
+            if (Main.overview.visible) hide.call(Main.overview);
+            else this.menu?.close();
+        });
 
         // Workspaces side by side while switching, without the grey gap GNOME puts
         // between them: the distance between two workspaces is the monitor's size.
