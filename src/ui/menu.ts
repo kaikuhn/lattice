@@ -7,7 +7,8 @@
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
  * search still finds the hidden ones. Below the apps the search lists files,
- * from the same search provider GNOME's overview asks (Nautilus).
+ * from the same search provider GNOME's overview asks (Nautilus). When the
+ * search is a calculation, its result comes first; clicking it copies it.
  */
 
 import Clutter from 'gi://Clutter';
@@ -21,6 +22,7 @@ import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
 import * as RemoteSearch from 'resource:///org/gnome/shell/ui/remoteSearch.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
+import { calculate } from '../utils/calc.js';
 import { window_box } from './workspace_view.js';
 
 const SLIDE_TIME = 250; // ms
@@ -41,6 +43,8 @@ export class Menu {
     private miniatures: St.Widget | null = null; // Stays in place and fades in; not set while the column is permanent
     private grab: any = null;
     private entry: St.Entry | null = null;
+    private calculation: St.Widget | null = null; // Holds the calculator's result above the grid
+    private result: string | null = null; // The calculator's result
     private grid: St.Widget | null = null;
     private sections: St.BoxLayout | null = null; // The search results below the grid
     private columns = 1;
@@ -177,11 +181,13 @@ export class Menu {
         });
         this.entry.set_primary_icon(new St.Icon({ style_class: 'search-entry-icon', icon_name: 'edit-find-symbolic' }));
         this.entry.clutter_text.connect('text-changed', () => {
+            this.calculate();
             this.fill_grid();
             this.search_files();
         });
         this.entry.clutter_text.connect('activate', () => {
-            if (this.shown.length > 0) this.launch(this.shown[0]);
+            if (this.result !== null) this.copy_result();
+            else if (this.shown.length > 0) this.launch(this.shown[0]);
         });
         box.add_child(this.entry);
 
@@ -207,6 +213,8 @@ export class Menu {
         this.grid = new St.Widget({ layout_manager: new Clutter.GridLayout() });
         this.sections = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
         const content = new St.Viewport({ layout_manager: new Clutter.BoxLayout({ orientation: Clutter.Orientation.VERTICAL }) });
+        this.calculation = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL });
+        content.add_child(this.calculation);
         content.add_child(this.grid);
         content.add_child(this.sections);
         const scroll = new St.ScrollView({
@@ -299,6 +307,24 @@ export class Menu {
         const id = app.get_id();
         this.ext.settings.set_menu_hidden_apps(hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id]);
         this.fill_grid();
+    }
+
+    /** Shows the result when the search is a calculation. */
+    private calculate() {
+        this.result = calculate(this.entry!.text);
+        this.calculation!.destroy_all_children();
+        if (this.result === null) return;
+        const icon = new St.Icon({
+            gicon: new Gio.ThemedIcon({ names: ['org.gnome.Calculator', 'accessories-calculator'] }),
+            icon_size: ROW_ICON_SIZE,
+        });
+        const row = this.row(icon, `= ${this.result}`, _('Copy to clipboard'), () => this.copy_result());
+        this.calculation!.add_child(row);
+    }
+
+    private copy_result() {
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this.result!);
+        this.close();
     }
 
     /**
@@ -432,6 +458,8 @@ export class Menu {
         this.entry = null;
         this.grid = null;
         this.sections = null;
+        this.calculation = null;
+        this.result = null;
         this.apps = [];
         this.shown = [];
         this.editing = false;
