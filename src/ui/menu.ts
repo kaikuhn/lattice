@@ -8,7 +8,8 @@
  * beside the search box switches to choosing which apps the grid shows; the
  * search still finds the hidden ones. Below the apps the search lists files,
  * from the same search provider GNOME's overview asks (Nautilus). When the
- * search is a calculation, its result comes first; clicking it copies it.
+ * search is a calculation, its result comes first; clicking it puts the result
+ * into the search box, to calculate on with it.
  */
 
 import Clutter from 'gi://Clutter';
@@ -186,7 +187,7 @@ export class Menu {
             this.search_files();
         });
         this.entry.clutter_text.connect('activate', () => {
-            if (this.result !== null) this.copy_result();
+            if (this.result !== null) this.use_result();
             else if (this.shown.length > 0) this.launch(this.shown[0]);
         });
         box.add_child(this.entry);
@@ -318,13 +319,16 @@ export class Menu {
             gicon: new Gio.ThemedIcon({ names: ['org.gnome.Calculator', 'accessories-calculator'] }),
             icon_size: ROW_ICON_SIZE,
         });
-        const row = this.row(icon, `= ${this.result}`, _('Copy to clipboard'), () => this.copy_result());
+        const row = this.row(icon, `= ${this.result}`, _('Calculate on with the result'), () => this.use_result());
         this.calculation!.add_child(row);
     }
 
-    private copy_result() {
-        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this.result!);
-        this.close();
+    /** Without the clipboard: extensions.gnome.org would have the description announce its use. */
+    private use_result() {
+        const entry = this.entry!;
+        entry.text = this.result!;
+        entry.clutter_text.set_cursor_position(-1);
+        entry.grab_key_focus();
     }
 
     /**
