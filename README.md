@@ -46,6 +46,22 @@ gnome-extensions enable lattice@kaikuhn.github.com
 
 These features don't exist in the original Pop Shell.
 
+### Menu Page (Replaces GNOME's Overview)
+
+Lattice brings its own page instead of GNOME's Activities overview. The Super key, the top-left hot corner, the overview button in the panel and a three-finger swipe up open it; the workspace slides up and the page follows it. Swipe down, press Escape or Super again to close it.
+
+- Workspace miniatures on the left, at the same place as on the desktop.
+- All apps on the right, sorted alphabetically. The eye button next to the search box lets you choose which apps the grid shows; hidden apps are still found by the search.
+- Search for apps, files in your home folder (from GNOME's search index, LocalSearch; set its folders under Settings → Search) and calculations. The folder button next to a file shows it in the file manager. A calculation such as `2+3*4` shows its result; click it or press Enter to continue calculating with it.
+
+### Workspace Miniatures
+
+A column of live workspace miniatures that shows only the area available for tiling. Open it with `Super + W`, or show it permanently on the left of the desktop (Workspace Overview section of the preferences); tiled windows then leave room for it.
+
+- Click a miniature to switch to that workspace.
+- Drag a window to another miniature to move it there, or between two miniatures to put it on a new workspace.
+- Drag a window to the trash zone at the bottom, or right-click it, to close it. Ctrl+click selects several windows; Delete or Backspace closes them.
+
 ### Aura Focus Border
 
 A smooth animated border highlights your currently focused window. It picks up your GNOME system accent color automatically (Blue, Teal, Green, Red, Purple, etc.), or you can set a custom color. Features include:
@@ -58,17 +74,6 @@ A smooth animated border highlights your currently focused window. It picks up y
 - Flexible tint targets: tint only the focused window, or apply it to all tiled windows on the workspace.
 - Flicker-free stability: enhanced focus detection and guard clauses prevent visual flickering or redundant border updates during rapid window switching and mouse interactions.
 
-### Workspace Switcher Styling (GNOME 48+)
-
-Replaces the default workspace thumbnail bar in the overview with a fully customized version:
-
-- Auto-scaling thumbnails: the thumbnail size is calculated automatically based on your screen width and how many workspaces you have open, so they always fit without overflowing.
-- Auto-scroll to active workspace: the strip scrolls to keep the current workspace in view when you switch.
-- Rescales live: when you add or remove a workspace, the thumbnails resize instantly.
-- Transparent background: the thumbnail strip background is fully transparent so it blends with your wallpaper.
-- Accent color border: the active workspace thumbnail gets a colored border using your GNOME accent color.
-- Rounded corners: configurable corner radius on each workspace card.
-
 ### Interactive Panel Workspace Switcher
 
 An optional, highly interactive workspace switcher that replaces the default GNOME panel dots and indicators:
@@ -76,12 +81,8 @@ An optional, highly interactive workspace switcher that replaces the default GNO
 - Pill-shaped number buttons: a clean, dedicated numbered button for each workspace.
 - One-click navigation: click any button to switch directly to that workspace.
 - Dynamic active styling: the button for the active workspace uses a subtle border ring and text matching your GNOME accent color.
-- Overview toggle: a pill-shaped button with a custom symbolic icon to easily toggle the Activities overview.
+- Menu toggle: a pill-shaped button with a custom symbolic icon to open or close Lattice's menu page.
 - Easy customization: enable or disable it via the Workspace Number Indicator setting under the "Workspace Overview" section in the preferences window.
-
-### Skip Overview on Startup
-
-Go straight to your desktop after logging in. No Activities screen in the way.
 
 ### Transparent Panel
 
@@ -198,6 +199,7 @@ Everything below is inherited from Pop Shell and improved:
 | Toggle floating (free) window | `Super + F` |
 | Enter adjustment mode | `Super + Enter` |
 | Toggle stacking mode | `Super + S` |
+| Open or close the workspace miniatures | `Super + W` |
 | Move window to upper workspace | `Super + Shift + Up` |
 | Move window to lower workspace | `Super + Shift + Down` |
 | Move window to left monitor | `Super + Shift + Ctrl + Left` |

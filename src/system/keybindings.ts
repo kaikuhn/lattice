@@ -319,10 +319,11 @@ export class Keybindings {
             const accelerators: string[] = this.ext.settings.ext.get_strv(name);
             this.resolve_conflicts(name, accelerators);
 
-            // The workspace miniatures open in popup mode, and from the overview;
-            // their shortcut has to work there too, to close or open them.
+            // The workspace miniatures open in popup mode; their shortcut has to work
+            // there too, to close them. Not in overview mode, the menu page's mode,
+            // which shows the miniatures itself.
             const modes = name === 'toggle-workspace-view'
-                ? Shell.ActionMode.NORMAL | Shell.ActionMode.POPUP | Shell.ActionMode.OVERVIEW
+                ? Shell.ActionMode.NORMAL | Shell.ActionMode.POPUP
                 : Shell.ActionMode.NORMAL;
 
             wm.addKeybinding(

@@ -47,15 +47,14 @@ import type { ExtEvent } from './core/events.js';
 import { Rectangle } from './utils/rectangle.js';
 import type { Indicator } from './ui/panel_settings.js';
 import type { WorkspaceNumberIndicator } from './ui/panel_settings.js';
-import { WorkspaceSwitcherStyle, isGnome50 } from './ui/workspace_switcher_style.js';
 import { WorkspaceAnimationManager } from './ui/workspace_animation.js';
 import type { AnimationStyle } from './ui/workspace_animation.js';
 import { WindowAnimationManager } from './ui/window_animation.js';
 import type { WindowAnimationStyle } from './ui/window_animation.js';
 import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
-import { OverviewLayoutManager } from './ui/overview_layout.js';
 import { WorkspaceView } from './ui/workspace_view.js';
+import { Menu } from './ui/menu.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
 const display = (global as any).display;
@@ -106,6 +105,7 @@ const {
 } = Main;
 
 import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
+import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 import * as Tags from './utils/tags.js';
 import { get_current_path } from './utils/paths.js';
 
@@ -122,6 +122,7 @@ interface Injection {
     object: any;
     method: string;
     func: any;
+    descriptor?: PropertyDescriptor; // Set for a replaced getter, see inject_getter()
 }
 
 /**
@@ -228,7 +229,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     auto_tiler: auto_tiler.AutoTiler | null = null; // Manages automatic tiling behaviors in the shell
 
-    workspace_switcher_style_handler: WorkspaceSwitcherStyle | null = null; // Optional workspace-switcher re-style (GNOME 50+ only)
     workspace_animation_handler: WorkspaceAnimationManager | null = null; // Optional static-wallpaper + window-swing animation
     window_animation_handler: WindowAnimationManager = new WindowAnimationManager();
 
@@ -240,9 +240,10 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     panel_transparency_handler: PanelTransparencyManager | null = null; // Manages panel transparency CSS injection
 
-    overview_layout_manager: OverviewLayoutManager | null = null; // Manages overview window positioning to match tiling
 
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
+
+    menu: Menu | null = null; // Lattice's menu page, replacing GNOME's overview
 
     window_buttons_manager: WindowButtonsManager | null = null; // Manages window management buttons (min/max/close)
 
@@ -353,17 +354,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this._settings_signal_ids.push([this.settings.shell, id3]);
         }
 
-        // Workspace switcher style — react to toggle and accent-color changes
-        const id_ws_style = this.settings.ext.connect('changed::workspace-switcher-style', () => {
-            this.toggle_workspace_switcher_style(this.settings.workspace_switcher_style());
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_ws_style]);
-
-        const id_ws_accent = this.settings.ext.connect('changed::hint-color-rgba', () => {
-            this.workspace_switcher_style_handler?.updateAccentColor(this.settings.hint_color_rgba());
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_ws_accent]);
-
         const id_ws_sidebar = this.settings.ext.connect('changed::workspace-sidebar', () => {
             this.workspace_view?.set_sidebar(this.settings.workspace_sidebar());
         });
@@ -455,7 +445,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this._settings_signal_ids.push([this.settings.ext, id_win_anim_dur]);
 
         // Initial application
-        this.toggle_workspace_switcher_style(this.settings.workspace_switcher_style(), false);
         this.toggle_workspace_animation(this.settings.workspace_animation_style() as AnimationStyle, false);
         this.window_animation_handler = new WindowAnimationManager(
             this.settings.window_animation_style() as WindowAnimationStyle,
@@ -465,37 +454,36 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
         this.toggle_panel_transparency(this.settings.panel_transparency(), false);
 
-        this.overview_layout_manager = new OverviewLayoutManager(this);
-        this.overview_layout_manager.enable();
-
         this.workspace_view = new WorkspaceView(this);
         this.workspace_view.enable();
+
+        this.menu = new Menu(this);
+        this.menu.enable();
 
         this.window_buttons_manager = new WindowButtonsManager(this.settings);
         this.window_buttons_manager.enable();
 
-        if (this.settings.skip_overview()) {
-            // Direct skip: try hiding immediately if it's already visible
-            if (Main.overview.visible) Main.overview.hide();
+        // Lattice's menu replaces GNOME's overview, but the login animation opens the
+        // overview directly, not through the redirected show(); hide it.
+        if (Main.overview.visible) Main.overview.hide();
 
-            if ((Main.layoutManager as any)._startingUp) {
-                // Intercept any show attempts during the rest of the startup process
-                const showingId = Main.overview.connect('showing', () => {
-                    if ((Main.layoutManager as any)._startingUp) {
-                        Main.overview.hide();
-                    }
-                });
+        if ((Main.layoutManager as any)._startingUp) {
+            // Intercept any show attempts during the rest of the startup process
+            const showingId = Main.overview.connect('showing', () => {
+                if ((Main.layoutManager as any)._startingUp) {
+                    Main.overview.hide();
+                }
+            });
 
-                this._startup_complete_id = Main.layoutManager.connect('startup-complete', () => {
-                    // Final hide check in case it managed to show up
-                    if (Main.overview.visible) Main.overview.hide();
+            this._startup_complete_id = Main.layoutManager.connect('startup-complete', () => {
+                // Final hide check in case it managed to show up
+                if (Main.overview.visible) Main.overview.hide();
 
-                    // Cleanup the showing interceptor
-                    Main.overview.disconnect(showingId);
-                    Main.layoutManager.disconnect(this._startup_complete_id);
-                    this._startup_complete_id = 0;
-                });
-            }
+                // Cleanup the showing interceptor
+                Main.overview.disconnect(showingId);
+                Main.layoutManager.disconnect(this._startup_complete_id);
+                this._startup_complete_id = 0;
+            });
         }
 
         this.dbus.FocusUp = () => this.focus_up();
@@ -608,11 +596,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.auto_tiler = null;
         }
 
-        if (this.workspace_switcher_style_handler) {
-            this.workspace_switcher_style_handler.disable();
-            this.workspace_switcher_style_handler = null;
-        }
-
         if (this.workspace_animation_handler) {
             this.workspace_animation_handler.disable();
             this.workspace_animation_handler = null;
@@ -630,13 +613,14 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.panel_transparency_handler = null;
         }
 
-        if (this.overview_layout_manager) {
-            this.overview_layout_manager.disable();
-            this.overview_layout_manager = null;
-        }
+        this.exceptions.cancel_pick();
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
+        }
+        if (this.menu) {
+            this.menu.disable();
+            this.menu = null;
         }
 
         if (this.window_buttons_manager) {
@@ -1056,6 +1040,13 @@ export class Ext extends Ecs.System<ExtEvent> {
         object[method] = func;
     }
 
+    /** Like inject(), for a getter: assigning to a property that only has a getter throws. */
+    inject_getter(object: any, name: string, get: () => any) {
+        const descriptor = Object.getOwnPropertyDescriptor(object, name)!;
+        this.injections.push({ object, method: name, func: null, descriptor });
+        Object.defineProperty(object, name, { ...descriptor, get });
+    }
+
     injections_add() {
         // Shell inserts a workspace by moving every later window one by one; renumber
         // the trees so those moves are not treated as individual window moves.
@@ -1070,11 +1061,32 @@ export class Ext extends Ecs.System<ExtEvent> {
                 );
             }
         });
+
+        // Lattice's menu replaces GNOME's overview. Every way into the overview (Super,
+        // hot corner, Activities, its shortcuts, the app grid) goes through show() or
+        // toggle(); while it is replaced, GNOME's overview itself never opens.
+        this.inject(Main.overview, 'show', () => this.menu?.open());
+        this.inject(Main.overview, 'toggle', () => this.menu?.toggle());
+        // GNOME leaves its overview with hide() whenever it brings up a window or an app
+        // (notifications, the calendar, app shortcuts and more); leave the menu page then
+        // too. GNOME's own overview can still be up from the login animation; hide that.
+        const hide = Main.overview.hide;
+        this.inject(Main.overview, 'hide', () => {
+            if (Main.overview.visible) hide.call(Main.overview);
+            else this.menu?.close();
+        });
+
+        // Workspaces side by side while switching, without the grey gap GNOME puts
+        // between them: the distance between two workspaces is the monitor's size.
+        this.inject_getter((WorkspaceAnimation as any).MonitorGroup.prototype, 'baseDistance', function (this: any) {
+            return wom.layout_rows === -1 ? this._monitor.height : this._monitor.width;
+        });
     }
 
     injections_remove() {
-        for (const { object, method, func } of this.injections.splice(0)) {
-            object[method] = func;
+        for (const { object, method, func, descriptor } of this.injections.splice(0)) {
+            if (descriptor) Object.defineProperty(object, method, descriptor);
+            else object[method] = func;
         }
     }
 
@@ -1191,10 +1203,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         scheduler.setForeground(win.meta);
 
         this.size_signals_unblock(win);
-
-        if (this.exceptions.exception_selecting) {
-            this.exceptions.exception_add(win);
-        }
 
         // Track history of focused windows, but do not permit duplicates.
         if (this.prev_focused[1] !== win.entity) {
@@ -1838,18 +1846,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.register_fn(() => this.drag.on_grab_end(win, op));
         });
 
-        this.connect(overview as any, 'window-drag-begin', (_, win) => {
-            this.drag.on_grab_start(win, 1);
-        });
-
-        this.connect(overview as any, 'window-drag-end', (_, win) => {
-            this.register_fn(() => this.drag.on_grab_end(win));
-        });
-
-        this.connect(overview as any, 'window-drag-cancelled', () => {
-            this.drag.unset_grab_op();
-        });
-
         this.connect(wim, 'switch-workspace', () => {
             this.borders.hide_all_borders(true);
         });
@@ -2032,10 +2028,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler.disable();
             this.theme_consistency_handler = null;
         }
-        if (this.workspace_switcher_style_handler) {
-            this.workspace_switcher_style_handler.disable();
-            this.workspace_switcher_style_handler = null;
-        }
         if (this.panel_transparency_handler) {
             this.panel_transparency_handler.disable();
             this.panel_transparency_handler = null;
@@ -2044,13 +2036,14 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.window_buttons_manager.disable();
             this.window_buttons_manager = null;
         }
-        if (this.overview_layout_manager) {
-            this.overview_layout_manager.disable();
-            this.overview_layout_manager = null;
-        }
+        this.exceptions.cancel_pick();
         if (this.workspace_view) {
             this.workspace_view.disable();
             this.workspace_view = null;
+        }
+        if (this.menu) {
+            this.menu.disable();
+            this.menu = null;
         }
 
         // 9. Final UI cleanup
@@ -2104,13 +2097,13 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.window_buttons_manager = new WindowButtonsManager(this.settings);
             this.window_buttons_manager.enable();
         }
-        if (!this.overview_layout_manager) {
-            this.overview_layout_manager = new OverviewLayoutManager(this);
-            this.overview_layout_manager.enable();
-        }
         if (!this.workspace_view) {
             this.workspace_view = new WorkspaceView(this);
             this.workspace_view.enable();
+        }
+        if (!this.menu) {
+            this.menu = new Menu(this);
+            this.menu.enable();
         }
 
         // 4. Restore auto-tiling if user had it enabled
@@ -2126,11 +2119,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         // 5. Restore theme consistency if user had it enabled
         if (this.settings.theme_consistency_style() !== 'default') {
             this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
-        }
-
-        // 6. Restore workspace-switcher style if user had it enabled
-        if (isGnome50() && this.settings.workspace_switcher_style()) {
-            this.toggle_workspace_switcher_style(true, false);
         }
 
         // 7b. Restore panel transparency if user had it enabled
@@ -2208,27 +2196,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             if (this.settings.active_hint()) {
                 this.borders.show_border_on_focused();
             }
-        }
-    }
-
-    /** Enables or disables the workspace-switcher style (GNOME 50+ only). */
-    toggle_workspace_switcher_style(enabled: boolean, save: boolean = true) {
-        if (!isGnome50()) return;
-
-        if (enabled) {
-            if (!this.workspace_switcher_style_handler) {
-                this.workspace_switcher_style_handler = new WorkspaceSwitcherStyle(
-                    this.settings.hint_color_rgba(),
-                );
-            }
-            this.workspace_switcher_style_handler.enable();
-        } else {
-            this.workspace_switcher_style_handler?.disable();
-            this.workspace_switcher_style_handler = null;
-        }
-
-        if (save) {
-            this.settings.set_workspace_switcher_style(enabled);
         }
     }
 
@@ -2779,11 +2746,6 @@ export default class LatticeExtension extends Extension {
                 // Reconstruct tiling tree from current window positions without repositioning.
                 ext.auto_tile_on(false, false);
             }
-        }
-
-        // Activate workspace-switcher style if enabled and on GNOME 50+
-        if (isGnome50() && ext.settings.workspace_switcher_style()) {
-            ext.toggle_workspace_switcher_style(true);
         }
 
         // OSK visibility must live here, not inside Ext, so signals_remove() cannot disconnect this listener.

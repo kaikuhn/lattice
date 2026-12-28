@@ -27,6 +27,7 @@ import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import type { Ext } from '../extension.js';
 import { later_add, later_remove } from '../utils/lib.js';
+import { Rectangle } from '../utils/rectangle.js';
 
 const COLUMN_FRACTION = 0.15; // Width of the miniatures, of the monitor width
 const SLIDE_TIME = 200; // ms
@@ -46,7 +47,7 @@ const wom = (global as any).workspace_manager;
  * GNOME 49 and later handle clicks with Clutter gestures. GNOME 48 has none, and
  * its drag code lets the button release through when no drag started.
  */
-function on_click(actor: Clutter.Actor, callback: () => void, button: number = Clutter.BUTTON_PRIMARY) {
+export function on_click(actor: Clutter.Actor, callback: () => void, button: number = Clutter.BUTTON_PRIMARY) {
     const ClickGesture = (Clutter as any).ClickGesture;
     if (ClickGesture) {
         const gesture = new ClickGesture();
@@ -116,10 +117,22 @@ function open_gap(column: Column, index: number) {
     });
 }
 
+/**
+ * A box styled like a tiled window, for the column and the menu page: the theme's
+ * popup style gives it GNOME's colours, with the corner radius of the window borders.
+ */
+export function window_box(ext: Ext): St.Widget {
+    return new St.Widget({
+        style_class: 'popup-menu-content',
+        style: `padding: 0; border-radius: ${ext.settings.active_hint_border_radius()}px;`,
+        reactive: true,
+    });
+}
+
 /** Workspace miniatures. Owned by `Ext` as `ext.workspace_view`. */
 export class WorkspaceView {
     private ext: Ext;
-    private column: St.Widget | null = null; // The miniature column, in one of the two hosts below
+    private column: St.Widget | null = null; // The miniature column, in one of the hosts below or on the menu page
     private view: St.Widget | null = null; // Hosts the sliding column and catches clicks beside it
     private closing: St.Widget | null = null; // The view while its column slides out
     private grab: any = null;
@@ -164,23 +177,18 @@ export class WorkspaceView {
             this,
         );
         Main.layoutManager.connectObject('monitors-changed', () => this.queue_update(), this);
-        Main.overview.connectObject(
-            'showing', () => this.sidebar_set_hidden(true),
-            'hidden', () => this.sidebar_set_hidden(false),
-            this,
-        );
 
         this.set_sidebar(this.ext.settings.workspace_sidebar());
     }
 
     disable() {
         this.close(false);
+        this.hide_from_menu();
         this.closing?.get_children().forEach((child) => child.remove_all_transitions());
         this.set_sidebar(false);
         wom.disconnectObject(this);
         (global as any).display.disconnectObject(this);
         Main.layoutManager.disconnectObject(this);
-        Main.overview.disconnectObject(this);
         this.untrack();
         DND.removeDragMonitor(this.drag_monitor);
         if (this.update_id) {
@@ -195,26 +203,62 @@ export class WorkspaceView {
         else if (!this.sidebar) this.open();
     }
 
-    /**
-     * The column, styled like a tiled window: the theme's popup style gives it
-     * GNOME's colours, with the corner radius of the window borders.
-     */
-    private create_column(): St.Widget {
-        return new St.Widget({
-            style_class: 'popup-menu-content',
-            style: `padding: 0; border-radius: ${this.ext.settings.active_hint_border_radius()}px;`,
-            reactive: true,
-        });
-    }
-
     /** Width of the column, including the spacing around the miniatures. */
     private column_width(monitor: any): number {
         return Math.round(monitor.width * COLUMN_FRACTION) + 2 * SPACING;
     }
 
-    private open() {
-        if (Main.overview.visible) Main.overview.hide();
+    /**
+     * Where the column is shown, relative to the monitor: like a tiled window, inside
+     * the work area and inset by the outer gaps. The permanent column's strut is part
+     * of the work area's left edge, so it starts at the monitor edge then.
+     */
+    column_box(monitor: any): Rectangle {
+        const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
+        const left = this.sidebar ? 0 : area.x - monitor.x;
+        return new Rectangle([
+            left + this.ext.gap_outer,
+            area.y - monitor.y + this.ext.gap_top,
+            this.column_width(monitor),
+            area.height - this.ext.gap_top - this.ext.gap_outer,
+        ]);
+    }
 
+    private place_column(column: St.Widget, monitor: any) {
+        const box = this.column_box(monitor);
+        column.set_position(box.x, box.y);
+        column.set_size(box.width, box.height);
+    }
+
+    /**
+     * Shows the column on the menu page `page`, and returns it. The permanent column
+     * needs no copy, only to be above the page, at the same place.
+     */
+    show_in_menu(page: St.Widget): St.Widget | null {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor) return null;
+        if (this.sidebar) {
+            Main.layoutManager.uiGroup.set_child_above_sibling(this.sidebar, page);
+            return null;
+        }
+        this.close(false);
+        this.column = window_box(this.ext);
+        this.place_column(this.column, monitor);
+        page.add_child(this.column);
+        this.update();
+        return this.column;
+    }
+
+    hide_from_menu() {
+        // Without the sliding view or the sidebar, a column can only be on the menu page.
+        if (!this.column || this.view || this.sidebar) return;
+        this.column.destroy();
+        this.column = null;
+        this.selected.clear();
+        this.update();
+    }
+
+    private open() {
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor) return;
 
@@ -226,14 +270,9 @@ export class WorkspaceView {
         on_click(backdrop, () => this.close());
         this.view.add_child(backdrop);
 
-        // Placed like a tiled window: inside the work area, inset by the outer gaps.
-        const area = wom.get_active_workspace().get_work_area_for_monitor(monitor.index);
-        const x = area.x - monitor.x + this.ext.gap_outer;
-        const width = this.column_width(monitor);
-        this.column = this.create_column();
-        this.column.set_position(x, area.y - monitor.y + this.ext.gap_top);
-        this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
-        this.column.translation_x = -(x + width);
+        this.column = window_box(this.ext);
+        this.place_column(this.column, monitor);
+        this.column.translation_x = -(this.column.x + this.column.width);
         this.view.add_child(this.column);
 
         // In popup mode the shortcut that opened the column also closes it.
@@ -290,10 +329,9 @@ export class WorkspaceView {
         if (enabled && !this.sidebar) {
             this.close(false);
             this.sidebar = new St.Widget();
-            this.column = this.create_column();
+            this.column = window_box(this.ext);
             this.sidebar.add_child(this.column);
             Main.layoutManager.addChrome(this.sidebar, { affectsStruts: true, trackFullscreen: true });
-            if (Main.overview.visible) this.sidebar_set_hidden(true);
         } else if (!enabled && this.sidebar) {
             Main.layoutManager.removeChrome(this.sidebar);
             this.sidebar.destroy();
@@ -301,13 +339,6 @@ export class WorkspaceView {
             this.column = null;
         }
         this.update();
-    }
-
-    /** Hiding the column would drop its strut and retile every window, so it only becomes invisible. */
-    private sidebar_set_hidden(hidden: boolean) {
-        if (!this.sidebar) return;
-        this.sidebar.opacity = hidden ? 0 : 255;
-        Shell.util_set_hidden_from_pick(this.sidebar, hidden);
     }
 
     private queue_update() {
@@ -368,6 +399,8 @@ export class WorkspaceView {
         this.column.destroy_all_children();
         this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
             wom.get_workspace_by_index(index)?.activate(global.get_current_time());
+            // On the menu page the workspace is hidden; leave the page to show it.
+            this.ext.menu?.close();
         });
     }
 

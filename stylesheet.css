@@ -405,3 +405,75 @@
     background-color: -st-accent-color;
     border-radius: 2px;
 }
+
+/* Hint while picking a window for a floating exception (src/system/exceptions.ts) */
+.lattice-pick-hint {
+    padding: 12px 18px;
+}
+
+/* ── Menu page (src/ui/menu.ts) ───────────────────────────────── */
+/* Fades out the app grid's top and bottom edge where more apps are scrolled away */
+.lattice-app-grid {
+    -st-vfade-offset: 48px;
+}
+
+.lattice-app {
+    border-radius: 16px;
+    padding: 8px;
+}
+
+.lattice-app:hover,
+.lattice-app:focus {
+    /* Grey works on light and dark themes alike */
+    background-color: rgba(128, 128, 128, 0.2);
+}
+
+/* Search results above and below the app grid */
+.lattice-menu-heading {
+    font-weight: bold;
+    padding: 16px 8px 0 8px;
+}
+
+.lattice-menu-row {
+    padding: 12px;
+}
+
+/* Under a block's heading: a line fading out to both ends */
+.lattice-menu-separator {
+    margin: 6px 0 8px 0;
+}
+
+.lattice-menu-separator-left,
+.lattice-menu-separator-right {
+    height: 1px;
+    background-gradient-direction: horizontal;
+}
+
+.lattice-menu-separator-left {
+    background-gradient-start: rgba(128, 128, 128, 0);
+    background-gradient-end: rgba(128, 128, 128, 0.6);
+}
+
+.lattice-menu-separator-right {
+    background-gradient-start: rgba(128, 128, 128, 0.6);
+    background-gradient-end: rgba(128, 128, 128, 0);
+}
+
+.lattice-menu-row-box {
+    spacing: 12px;
+}
+
+.lattice-menu-row-description {
+    font-size: 90%;
+    color: rgba(128, 128, 128, 1);
+}
+
+/* The eye button while choosing the apps shown */
+.lattice-app:checked {
+    background-color: -st-accent-color;
+    color: white;
+}
+
+.lattice-app-label {
+    padding-top: 8px;
+}
