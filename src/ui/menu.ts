@@ -172,6 +172,9 @@ export class Menu {
             style_class: 'lattice-app-grid',
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            // A scrollbar beside the grid would take its width from the grid, which then
+            // no longer fits and can be scrolled sideways.
+            overlay_scrollbars: true,
             x: SPACING + Math.round((width - this.columns * TILE_SIZE) / 2),
             y: grid_top,
             width: this.columns * TILE_SIZE,
