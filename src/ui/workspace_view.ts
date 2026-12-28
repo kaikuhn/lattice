@@ -226,7 +226,8 @@ export class WorkspaceView {
         });
         this.view.add_child(this.overlay);
 
-        this.grab = Main.pushModal(this.view);
+        // In popup mode the shortcut that opened the column also closes it.
+        this.grab = Main.pushModal(this.view, { actionMode: Shell.ActionMode.POPUP });
         this.view.grab_key_focus();
         this.view.connect('key-press-event', (_actor: Clutter.Actor, event: Clutter.Event) => {
             const key = event.get_key_symbol();
