@@ -123,6 +123,16 @@
             <summary>Skip the activities overview on startup</summary>
         </key>
 
+        <key type="b" name="workspace-sidebar">
+            <default>false</default>
+            <summary>Show Lattice's workspace miniatures permanently on the left of the desktop</summary>
+        </key>
+
+        <key type="b" name="miniature-right-click-close">
+            <default>true</default>
+            <summary>Close a window by right-clicking it in the workspace miniatures</summary>
+        </key>
+
         <!-- Panel Transparency -->
         <key type="b" name="panel-transparency">
             <default>false</default>
@@ -292,6 +302,11 @@
         <key type="as" name="toggle-tiling">
             <default><![CDATA[['<Super>t']]]></default>
             <summary>Toggles auto-tiling on and off</summary>
+        </key>
+
+        <key type="as" name="toggle-workspace-view">
+            <default><![CDATA[['<Super>w']]]></default>
+            <summary>Shows or hides Lattice's workspace miniatures</summary>
         </key>
 
 

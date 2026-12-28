@@ -4,6 +4,7 @@
   <KeyListEntry name="focus-left" description="Switch focus to window left"/>
   <KeyListEntry name="focus-right" description="Switch focus to window right"/>
   <KeyListEntry name="focus-up" description="Switch focus to window up"/>
+  <KeyListEntry name="toggle-workspace-view" description="Show workspace miniatures"/>
   <KeyListEntry name="workspace-switch-1" description="Switch to workspace 1"/>
   <KeyListEntry name="workspace-switch-2" description="Switch to workspace 2"/>
   <KeyListEntry name="workspace-switch-3" description="Switch to workspace 3"/>

@@ -55,6 +55,7 @@ import type { WindowAnimationStyle } from './ui/window_animation.js';
 import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
 import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { OverviewLayoutManager } from './ui/overview_layout.js';
+import { WorkspaceView } from './ui/workspace_view.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
 const display = (global as any).display;
@@ -241,6 +242,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     overview_layout_manager: OverviewLayoutManager | null = null; // Manages overview window positioning to match tiling
 
+    workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
+
     window_buttons_manager: WindowButtonsManager | null = null; // Manages window management buttons (min/max/close)
 
     _indicator_updating: boolean = false;
@@ -361,6 +364,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
         this._settings_signal_ids.push([this.settings.ext, id_ws_accent]);
 
+        const id_ws_sidebar = this.settings.ext.connect('changed::workspace-sidebar', () => {
+            this.workspace_view?.set_sidebar(this.settings.workspace_sidebar());
+        });
+        this._settings_signal_ids.push([this.settings.ext, id_ws_sidebar]);
+
         const id_theme_style = this.settings.ext.connect('changed::theme-consistency-style', () => {
             this.toggle_theme_consistency(this.settings.theme_consistency_style());
         });
@@ -459,6 +467,9 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.overview_layout_manager = new OverviewLayoutManager(this);
         this.overview_layout_manager.enable();
+
+        this.workspace_view = new WorkspaceView(this);
+        this.workspace_view.enable();
 
         this.window_buttons_manager = new WindowButtonsManager(this.settings);
         this.window_buttons_manager.enable();
@@ -622,6 +633,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.overview_layout_manager) {
             this.overview_layout_manager.disable();
             this.overview_layout_manager = null;
+        }
+        if (this.workspace_view) {
+            this.workspace_view.disable();
+            this.workspace_view = null;
         }
 
         if (this.window_buttons_manager) {
@@ -2033,6 +2048,10 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.overview_layout_manager.disable();
             this.overview_layout_manager = null;
         }
+        if (this.workspace_view) {
+            this.workspace_view.disable();
+            this.workspace_view = null;
+        }
 
         // 9. Final UI cleanup
         this.borders.hide_all_borders();
@@ -2088,6 +2107,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (!this.overview_layout_manager) {
             this.overview_layout_manager = new OverviewLayoutManager(this);
             this.overview_layout_manager.enable();
+        }
+        if (!this.workspace_view) {
+            this.workspace_view = new WorkspaceView(this);
+            this.workspace_view.enable();
         }
 
         // 4. Restore auto-tiling if user had it enabled
