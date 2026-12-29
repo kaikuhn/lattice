@@ -334,8 +334,9 @@ export class BottomPanel {
     }
 
     /**
-     * Starts the app, or brings its last used window up. If the app is focused already,
-     * minimizes its only window, or cycles through its windows.
+     * Starts the app, or brings its last used window up. If the app is focused already
+     * and the menu page is not open, minimizes its only window, or cycles through its
+     * windows.
      */
     private activate(app: Shell.App) {
         const windows = app.get_windows();
@@ -346,7 +347,8 @@ export class BottomPanel {
             return;
         }
         // By the app rather than the window: a focused dialog of it is not among its windows.
-        if (Shell.WindowTracker.get_default().focus_app !== app) Main.activateWindow(windows[0]);
+        // From the menu page, the app's window comes up, which leaves the page.
+        if (Shell.WindowTracker.get_default().focus_app !== app || this.ext.menu?.opened) Main.activateWindow(windows[0]);
         else if (windows.length === 1) windows[0].minimize();
         // GNOME lists the windows on the current workspace first and the longest unused last,
         // so this cycles through all of them.

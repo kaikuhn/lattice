@@ -130,8 +130,13 @@ export class Menu {
         this.sections = [];
     }
 
+    /** Whether the page is open or opening. */
+    get opened(): boolean {
+        return this.target === 1;
+    }
+
     toggle() {
-        if (this.target === 1) this.close();
+        if (this.opened) this.close();
         else this.open();
     }
 
