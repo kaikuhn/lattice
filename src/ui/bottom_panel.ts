@@ -148,6 +148,8 @@ export class BottomPanel {
         }
 
         Main.layoutManager.addChrome(this.host, { affectsStruts: true, trackFullscreen: true });
+        // Where GNOME's top bar is: below modal dialogs, the on-screen keyboard and the lock screen.
+        Main.layoutManager.uiGroup.set_child_below_sibling(this.host, (Main.layoutManager as any).modalDialogGroup);
         this.place();
         this.fill_tasks();
 
