@@ -39,6 +39,7 @@ export class BottomPanel {
     private clock_index = 0;
     private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
+    private fill_after_menu = false;
 
     constructor(ext: Ext) {
         this.ext = ext;
@@ -184,6 +185,7 @@ export class BottomPanel {
             later_remove(this.fill_id);
             this.fill_id = 0;
         }
+        this.fill_after_menu = false;
 
         // Back in the order GNOME's top bar has them.
         const panel = Main.panel as any;
@@ -222,7 +224,9 @@ export class BottomPanel {
         // Coalesces bursts of signals, and lets an app menu that caused one close first.
         this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.fill_id = 0;
-            this.fill_tasks();
+            // Rebuilding would destroy an open app menu under the pointer; wait until it closes.
+            if (this.menus.activeMenu) this.fill_after_menu = true;
+            else this.fill_tasks();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -275,6 +279,11 @@ export class BottomPanel {
                 menu.setApp(app);
                 Main.uiGroup.add_child(menu.actor);
                 this.menus.addMenu(menu);
+                menu.connect('open-state-changed', (_menu: any, open: boolean) => {
+                    if (open || !this.fill_after_menu) return;
+                    this.fill_after_menu = false;
+                    this.queue_fill();
+                });
                 button.connect('destroy', () => menu.destroy());
             }
             menu.open(BoxPointer.PopupAnimation.FULL);
