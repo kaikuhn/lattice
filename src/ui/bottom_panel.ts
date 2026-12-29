@@ -345,7 +345,8 @@ export class BottomPanel {
             Main.overview.hide();
             return;
         }
-        if (!windows.includes((global as any).display.focus_window)) Main.activateWindow(windows[0]);
+        // By the app rather than the window: a focused dialog of it is not among its windows.
+        if (Shell.WindowTracker.get_default().focus_app !== app) Main.activateWindow(windows[0]);
         else if (windows.length === 1) windows[0].minimize();
         // GNOME lists the windows on the current workspace first and the longest unused last,
         // so this cycles through all of them.
