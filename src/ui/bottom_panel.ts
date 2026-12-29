@@ -259,7 +259,7 @@ export class BottomPanel {
         this.clock_parent = null;
         this.clock_next = null;
         // Another extension may have hidden it already.
-        panel.statusArea.activities?.container.set_visible(this.activities_visible);
+        if (panel.statusArea.activities) panel.statusArea.activities.container.visible = this.activities_visible;
 
         Main.layoutManager.removeChrome(this.host!);
         this.host!.destroy();
