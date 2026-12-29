@@ -518,6 +518,11 @@ StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display .clock {
     padding: 0 8px;
 }
 
+/* The gap where an app dragged over the taskbar would go */
+.lattice-taskbar-drop {
+    background-color: rgba(128, 128, 128, 0.2);
+}
+
 .lattice-taskbar-running {
     height: 3px;
     border-radius: 2px;

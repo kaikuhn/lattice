@@ -6,7 +6,9 @@
  * miniatures, where they are on the workspace; on the right, in a box like a
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
- * search still finds the hidden ones. Above and below the apps the search
+ * search still finds the hidden ones. As in GNOME's app grid, the favorites are
+ * left out: dragging an app onto the bottom panel's taskbar pins it, dragging it
+ * from there back onto the page unpins it. Above and below the apps the search
  * sections in search/ show their results, e.g. a calculation or files.
  */
 
@@ -16,11 +18,16 @@ import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
+import { PopupMenuManager } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
 import { window_box } from './workspace_view.js';
+import { app_menu, drag_app } from './bottom_panel.js';
 import type { SearchResult, SearchSection } from './search/section.js';
 import { CalculatorSection } from './search/calculator.js';
 import { FilesSection } from './search/files.js';
@@ -73,6 +80,7 @@ export class Menu {
     private apps: Shell.App[] = [];
     private shown: Shell.App[] = []; // The apps in the grid, in order
     private editing = false; // Clicking an app toggles whether the grid shows it
+    private menus: any = null; // PopupMenuManager of the apps' menus
     private target = 0; // Where the page is heading
     private sections: SearchSection[] = []; // In the order shown, above and below the grid
     private results = new Map<SearchSection, Shown>(); // While the page exists
@@ -196,6 +204,18 @@ export class Menu {
         box.set_position(left, top);
         box.set_size(area.x - monitor.x + area.width - this.ext.gap_outer - left, area.y - monitor.y + area.height - this.ext.gap_outer - top);
         this.sheet.add_child(box);
+        // Unpins an app dragged here from the taskbar.
+        const unpinned = (source: any) => source?.from_taskbar && AppFavorites.getAppFavorites().isFavorite(source.app.get_id());
+        (box as any)._delegate = {
+            handleDragOver: (source: any) => unpinned(source) ? DND.DragMotionResult.MOVE_DROP : DND.DragMotionResult.CONTINUE,
+            acceptDrop: (source: any) => {
+                if (!unpinned(source)) return false;
+                AppFavorites.getAppFavorites().removeFavorite(source.app.get_id());
+                return true;
+            },
+        };
+        this.menus = new PopupMenuManager(this.page);
+        AppFavorites.getAppFavorites().connectObject('changed', () => this.fill_grid(), this.page);
 
         const width = box.width - 2 * SPACING;
         const search_width = Math.min(SEARCH_WIDTH, width);
@@ -296,6 +316,7 @@ export class Menu {
      */
     private fill_grid() {
         const hidden = this.ext.settings.menu_hidden_apps();
+        const favorites = AppFavorites.getAppFavorites().getFavorites();
         const text = this.entry!.text.trim();
         if (text) {
             const app_system = Shell.AppSystem.get_default();
@@ -303,9 +324,9 @@ export class Menu {
                 .map((id) => app_system.lookup_app(id))
                 .filter((app): app is Shell.App => app !== null && app.app_info?.should_show() !== false);
         } else if (this.editing) {
-            this.shown = this.apps;
+            this.shown = this.apps.filter((app) => !favorites.includes(app));
         } else {
-            this.shown = this.apps.filter((app) => !hidden.includes(app.get_id()));
+            this.shown = this.apps.filter((app) => !favorites.includes(app) && !hidden.includes(app.get_id()));
         }
 
         const grid = this.grid!;
@@ -334,12 +355,21 @@ export class Menu {
             can_focus: true,
             width: TILE_SIZE,
             height: TILE_SIZE,
+            // All three mouse buttons, for the right click; see the taskbar's buttons.
+            button_mask: 0b111,
             child: box,
         });
-        button.connect('clicked', () => {
-            if (this.editing) this.toggle_hidden(app);
-            else this.launch(app);
+        let menu: any = null;
+        button.connect('clicked', (_button: St.Button, clicked_button: number) => {
+            if (clicked_button === Clutter.BUTTON_SECONDARY) {
+                menu ??= app_menu(button, app, St.Side.LEFT, this.menus);
+                menu.open(BoxPointer.PopupAnimation.FULL);
+            } else {
+                if (this.editing) this.toggle_hidden(app);
+                else this.launch(app);
+            }
         });
+        drag_app(this.ext, button, app, false);
         return button;
     }
 
@@ -517,6 +547,7 @@ export class Menu {
         this.sheet = null;
         this.entry = null;
         this.grid = null;
+        this.menus = null;
         this.results.clear();
         this.apps = [];
         this.shown = [];

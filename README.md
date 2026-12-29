@@ -66,7 +66,7 @@ A column of live workspace miniatures that shows only the area available for til
 
 A panel at the bottom of the screen replaces GNOME's top bar; turn it off in the Panel section of the preferences to keep GNOME's top bar. It sits in a box like a tiled window, and tiled windows leave room for it. Its colours follow the GNOME theme.
 
-- On the left: a button that opens the menu page (optional), then the taskbar with GNOME's favorite apps followed by the other running apps of all workspaces. Click an app to start it or bring it up; click it again to minimize it or cycle through its windows. Middle-click opens a new window, right-click shows GNOME's app menu (pin, new window, quit).
+- On the left: a button that opens the menu page (optional), then the taskbar with GNOME's favorite apps followed by the other running apps of all workspaces. Click an app to start it or bring it up; click it again to minimize it or cycle through its windows. Middle-click opens a new window, right-click shows GNOME's app menu (pin, new window, quit). Drag an app from the menu page onto the taskbar to pin it, drag pinned apps to reorder them, and drag one back onto the menu page to unpin it. Pinned apps are left out of the menu page's app grid, as in GNOME.
 - On the right: the items of GNOME's top bar, such as Quick Settings, the clock and the icons other extensions put there. For tray icons of apps, install the [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) extension.
 
 ### Aura Focus Border

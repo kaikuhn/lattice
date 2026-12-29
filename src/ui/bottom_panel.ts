@@ -16,6 +16,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import { AppMenu } from 'resource:///org/gnome/shell/ui/appMenu.js';
 import { PopupMenuManager } from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -26,6 +27,36 @@ import { window_box } from './workspace_view.js';
 
 const HEIGHT = 48; // Of the box, in logical pixels
 const ICON_SIZE = 32;
+
+/**
+ * GNOME's app menu for `app`, as in its dash and app grid: open windows, new window,
+ * pin to or unpin from the favorites, quit. It goes with `source`.
+ */
+export function app_menu(source: St.Widget, app: Shell.App, side: St.Side, manager: any): any {
+    // GNOME reads showSingleWindows; its typings spell it without the s.
+    const menu = new AppMenu(source, side, { favoritesSection: true, showSingleWindows: true } as any);
+    menu.setApp(app);
+    Main.uiGroup.add_child(menu.actor);
+    manager.addMenu(menu);
+    source.connect('destroy', () => menu.destroy());
+    return menu;
+}
+
+/**
+ * Lets `app` be dragged from `actor`: onto the taskbar to pin it or to move it there,
+ * and, from the taskbar, onto the menu page to unpin it.
+ */
+export function drag_app(ext: Ext, actor: St.Widget, app: Shell.App, from_taskbar: boolean) {
+    (actor as any)._delegate = {
+        app,
+        from_taskbar,
+        getDragActor: () => app.create_icon_texture(ICON_SIZE),
+        getDragActorSource: () => actor,
+    };
+    const draggable = DND.makeDraggable(actor, {});
+    // Also emitted after a cancelled drag.
+    draggable.connect('drag-end', () => ext.bottom_panel?.end_drop());
+}
 
 /** The bottom panel. Owned by `Ext` as `ext.bottom_panel`. */
 export class BottomPanel {
@@ -43,7 +74,16 @@ export class BottomPanel {
     private clock_next: St.Widget | null = null; // The item after it, if any
     private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
-    private fill_after_menu = false;
+    private fill_later = false; // A fill waits for an app menu to close or a drag to end
+    private placeholder: St.Widget | null = null; // The gap where a dragged app would go
+    private drop_index = -1; // Among the favorites, without the dragged app
+    // Closes the gap once a drag leaves the taskbar.
+    private drag_monitor = {
+        dragMotion: (event: any) => {
+            if (!this.tasks?.contains(event.targetActor)) this.end_drop();
+            return DND.DragMotionResult.CONTINUE;
+        },
+    };
 
     constructor(ext: Ext) {
         this.ext = ext;
@@ -136,6 +176,10 @@ export class BottomPanel {
         this.menu_button.connect('clicked', () => this.ext.menu?.toggle());
         this.tasks = new St.BoxLayout({ x_expand: true });
         this.menus = new PopupMenuManager(this.tasks);
+        (this.tasks as any)._delegate = {
+            handleDragOver: (source: any, _actor: Clutter.Actor, x: number) => this.drag_over(source, x),
+            acceptDrop: (source: any) => this.drop(source),
+        };
         const scroll = new St.ScrollView({
             style_class: 'lattice-taskbar',
             hscrollbar_policy: St.PolicyType.EXTERNAL,
@@ -236,7 +280,8 @@ export class BottomPanel {
             later_remove(this.fill_id);
             this.fill_id = 0;
         }
-        this.fill_after_menu = false;
+        this.fill_later = false;
+        this.end_drop();
 
         // Back in the order GNOME's top bar has them.
         const panel = Main.panel as any;
@@ -282,8 +327,9 @@ export class BottomPanel {
         // Coalesces bursts of signals, and lets an app menu that caused one close first.
         this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.fill_id = 0;
-            // Removing a button would destroy its open app menu under the pointer; wait until it closes.
-            if (this.menus.activeMenu) this.fill_after_menu = true;
+            // Removing a button would destroy its open app menu under the pointer, and moving
+            // buttons would move the gap of a drag; wait until the menu closes or the drag ends.
+            if (this.menus.activeMenu || this.placeholder) this.fill_later = true;
             else this.fill_tasks();
             return GLib.SOURCE_REMOVE;
         });
@@ -350,24 +396,17 @@ export class BottomPanel {
             child: content,
         });
 
-        // GNOME's app menu, as in its dash: open windows, new window, pin to the favorites, quit.
         let menu: any = null;
         const open_menu = () => {
             if (!menu) {
-                // GNOME reads showSingleWindows; its typings spell it without the s.
-                menu = new AppMenu(button, St.Side.BOTTOM, { favoritesSection: true, showSingleWindows: true } as any);
-                menu.setApp(app);
-                Main.uiGroup.add_child(menu.actor);
-                this.menus.addMenu(menu);
+                menu = app_menu(button, app, St.Side.BOTTOM, this.menus);
                 menu.connect('open-state-changed', (_menu: any, open: boolean) => {
-                    if (open || !this.fill_after_menu) return;
-                    this.fill_after_menu = false;
-                    this.queue_fill();
+                    if (!open) this.fill_if_waiting();
                 });
-                button.connect('destroy', () => menu.destroy());
             }
             menu.open(BoxPointer.PopupAnimation.FULL);
         };
+        drag_app(this.ext, button, app, true);
 
         button.connect('clicked', (_button: St.Button, clicked_button: number) => {
             if (clicked_button === Clutter.BUTTON_MIDDLE) {
@@ -387,6 +426,69 @@ export class BottomPanel {
             else if (box.x2 > adjustment.value + adjustment.page_size) adjustment.value = box.x2 - adjustment.page_size;
         });
         return button;
+    }
+
+    private fill_if_waiting() {
+        if (!this.fill_later || this.menus?.activeMenu || this.placeholder) return;
+        this.fill_later = false;
+        this.queue_fill();
+    }
+
+    /**
+     * While an app is dragged over the taskbar, opens a gap among the favorites where it
+     * would go, as GNOME's dash does.
+     */
+    private drag_over(source: any, x: number): number {
+        if (!(source?.app instanceof Shell.App)) return DND.DragMotionResult.CONTINUE;
+        const favorites = AppFavorites.getAppFavorites().getFavorites()
+            .filter((app) => app !== source.app)
+            .map((app) => this.buttons.get(app))
+            .filter((button): button is St.Button => button !== undefined);
+        const index = favorites.filter((button) => {
+            const box = button.get_allocation_box();
+            return (box.x1 + box.x2) / 2 < x;
+        }).length;
+
+        if (!this.placeholder) {
+            this.placeholder = new St.Bin({
+                style_class: 'lattice-taskbar-button lattice-taskbar-drop',
+                style: this.radius(),
+                child: new St.Widget({ width: ICON_SIZE }),
+            });
+            DND.addDragMonitor(this.drag_monitor);
+        }
+        if (index !== this.drop_index) {
+            this.drop_index = index;
+            this.placeholder.get_parent()?.remove_child(this.placeholder);
+            if (index < favorites.length) this.tasks!.insert_child_below(this.placeholder, favorites[index]);
+            else if (favorites.length > 0) this.tasks!.insert_child_above(this.placeholder, favorites[favorites.length - 1]);
+            else this.tasks!.insert_child_at_index(this.placeholder, 0);
+        }
+        return AppFavorites.getAppFavorites().isFavorite(source.app.get_id())
+            ? DND.DragMotionResult.MOVE_DROP
+            : DND.DragMotionResult.COPY_DROP;
+    }
+
+    /** Pins the dropped app where the gap is, or moves it there if it is pinned already. */
+    private drop(source: any): boolean {
+        if (!(source?.app instanceof Shell.App) || !this.placeholder) return false;
+        const index = this.drop_index;
+        this.end_drop();
+        const favorites = AppFavorites.getAppFavorites();
+        const id = source.app.get_id();
+        if (favorites.isFavorite(id)) favorites.moveFavoriteToPos(id, index);
+        else favorites.addFavoriteAtPos(id, index);
+        return true;
+    }
+
+    /** Closes the gap of a drag, after a drop, when the drag leaves the taskbar or ends. */
+    end_drop() {
+        if (!this.placeholder) return;
+        DND.removeDragMonitor(this.drag_monitor);
+        this.placeholder.destroy();
+        this.placeholder = null;
+        this.drop_index = -1;
+        this.fill_if_waiting();
     }
 
     /**
