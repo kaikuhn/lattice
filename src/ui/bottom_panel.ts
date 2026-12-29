@@ -54,8 +54,21 @@ export function drag_app(ext: Ext, actor: St.Widget, app: Shell.App, from_taskba
         getDragActorSource: () => actor,
     };
     const draggable = DND.makeDraggable(actor, {});
+    let dragging = false;
+    draggable.connect('drag-begin', () => {
+        dragging = true;
+        ext.bottom_panel?.begin_drag();
+    });
     // Also emitted after a cancelled drag.
-    draggable.connect('drag-end', () => ext.bottom_panel?.end_drop());
+    draggable.connect('drag-end', () => {
+        dragging = false;
+        ext.bottom_panel?.end_drag();
+    });
+    // GNOME 48 drops the handlers above if the actor goes during the drag, e.g. while it
+    // slides back; drag-end would never come.
+    actor.connect('destroy', () => {
+        if (dragging) ext.bottom_panel?.end_drag();
+    });
 }
 
 /** The bottom panel. Owned by `Ext` as `ext.bottom_panel`. */
@@ -75,12 +88,13 @@ export class BottomPanel {
     private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
     private fill_later = false; // A fill waits for an app menu to close or a drag to end
+    private dragging = false; // An app is dragged, from the taskbar or the menu page
     private placeholder: St.Widget | null = null; // The gap where a dragged app would go
     private drop_index = -1; // Among the favorites, without the dragged app
     // Closes the gap once a drag leaves the taskbar.
     private drag_monitor = {
         dragMotion: (event: any) => {
-            if (!this.tasks?.contains(event.targetActor)) this.end_drop();
+            if (!this.tasks?.contains(event.targetActor)) this.close_gap();
             return DND.DragMotionResult.CONTINUE;
         },
     };
@@ -281,7 +295,7 @@ export class BottomPanel {
             this.fill_id = 0;
         }
         this.fill_later = false;
-        this.end_drop();
+        this.close_gap();
 
         // Back in the order GNOME's top bar has them.
         const panel = Main.panel as any;
@@ -327,9 +341,10 @@ export class BottomPanel {
         // Coalesces bursts of signals, and lets an app menu that caused one close first.
         this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.fill_id = 0;
-            // Removing a button would destroy its open app menu under the pointer, and moving
-            // buttons would move the gap of a drag; wait until the menu closes or the drag ends.
-            if (this.menus.activeMenu || this.placeholder) this.fill_later = true;
+            // Removing a button would destroy its open app menu under the pointer, or the
+            // dragged button, and moving buttons would move the gap of a drag; wait until the
+            // menu closes or the drag ends.
+            if (this.menus.activeMenu || this.dragging) this.fill_later = true;
             else this.fill_tasks();
             return GLib.SOURCE_REMOVE;
         });
@@ -429,7 +444,7 @@ export class BottomPanel {
     }
 
     private fill_if_waiting() {
-        if (!this.fill_later || this.menus?.activeMenu || this.placeholder) return;
+        if (!this.fill_later || this.menus?.activeMenu || this.dragging) return;
         this.fill_later = false;
         this.queue_fill();
     }
@@ -476,7 +491,7 @@ export class BottomPanel {
     private drop(source: any): boolean {
         if (!(source?.app instanceof Shell.App) || !this.placeholder) return false;
         const index = this.drop_index;
-        this.end_drop();
+        this.close_gap();
         const favorites = AppFavorites.getAppFavorites();
         const id = source.app.get_id();
         // Without the notification that GNOME's addFavoriteAtPos() shows (48 to 51): the
@@ -486,14 +501,23 @@ export class BottomPanel {
         return true;
     }
 
+    begin_drag() {
+        this.dragging = true;
+    }
+
+    end_drag() {
+        this.dragging = false;
+        this.close_gap();
+        this.fill_if_waiting();
+    }
+
     /** Closes the gap of a drag, after a drop, when the drag leaves the taskbar or ends. */
-    end_drop() {
+    private close_gap() {
         if (!this.placeholder) return;
         DND.removeDragMonitor(this.drag_monitor);
         this.placeholder.destroy();
         this.placeholder = null;
         this.drop_index = -1;
-        this.fill_if_waiting();
     }
 
     /**
