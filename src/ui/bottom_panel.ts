@@ -305,7 +305,10 @@ export class BottomPanel {
             child: content,
         });
         button.connect('clicked', () => this.activate(app));
-        on_click(button, () => app.open_new_window(-1), Clutter.BUTTON_MIDDLE);
+        on_click(button, () => {
+            app.open_new_window(-1);
+            Main.overview.hide();
+        }, Clutter.BUTTON_MIDDLE);
 
         // GNOME's app menu, as in its dash: open windows, new window, pin to the favorites, quit.
         let menu: any = null;
@@ -336,6 +339,8 @@ export class BottomPanel {
         const windows = app.get_windows();
         if (windows.length === 0) {
             app.activate();
+            // Leaves the menu page, as GNOME's dash leaves the overview; activateWindow() does too.
+            Main.overview.hide();
             return;
         }
         if (!windows.includes((global as any).display.focus_window)) Main.activateWindow(windows[0]);
