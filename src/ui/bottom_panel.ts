@@ -56,8 +56,12 @@ export class BottomPanel {
 
     /** Shows the panel in place of GNOME's top bar, or gives the top bar back. */
     set_enabled(enabled: boolean) {
-        if (enabled && !this.host) this.show();
-        else if (!enabled && this.host) this.hide();
+        if (enabled === !!this.host) return;
+        // A menu of GNOME's top bar items, e.g. Quick Settings with the switch that turns
+        // Lattice off, would stay where its button was; it closes first.
+        (Main.panel as any).menuManager.activeMenu?.close(BoxPointer.PopupAnimation.NONE);
+        if (enabled) this.show();
+        else this.hide();
     }
 
     /** Keeps the panel above the menu page `page`, as GNOME's top bar is. */
