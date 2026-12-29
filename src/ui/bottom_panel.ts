@@ -145,6 +145,19 @@ export class BottomPanel {
         }, this);
     }
 
+    /** Gives the box and all buttons the current radius setting. */
+    restyle() {
+        if (!this.box) return;
+        // As window_box() styles it.
+        this.box.set_style(`padding: 0; ${this.radius()}`);
+        this.menu_button!.set_style(this.radius());
+        const panel = Main.panel as any;
+        for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
+            for (const container of box.get_children()) this.style_button(container);
+        }
+        this.queue_fill();
+    }
+
     private radius(): string {
         return `border-radius: ${this.ext.settings.active_hint_border_radius()}px;`;
     }

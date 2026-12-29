@@ -1690,6 +1690,9 @@ export class Ext extends Ecs.System<ExtEvent> {
                 case 'hint-color-rgba':
                 case 'active-hint-overlay-color-rgba':
                 case 'active-hint-border-radius':
+                    this.bottom_panel?.restyle();
+                    this.borders.show_border_on_focused();
+                    break;
                 case 'active-hint-border-width':
                 case 'active-hint-overlay-all-windows':
                     this.borders.show_border_on_focused();
