@@ -15,6 +15,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as CtrlAltTab from 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import { AppMenu } from 'resource:///org/gnome/shell/ui/appMenu.js';
 import { PopupMenuManager } from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -101,10 +102,15 @@ export class BottomPanel {
             y_expand: true,
         });
         this.box.add_child(bar);
+        // Reachable with Ctrl+Alt+Tab, like GNOME's top bar, which GNOME skips while it is
+        // hidden. Destroying the bar removes it again.
+        Main.ctrlAltTabManager.addGroup(bar, _('Panel'), 'shell-focus-top-bar-symbolic',
+            { sortGroup: CtrlAltTab.SortGroup.TOP });
 
         this.menu_button = new St.Button({
             style_class: 'panel-button lattice-taskbar-button',
             style: this.radius(),
+            can_focus: true,
             accessible_name: _('Menu'),
             visible: this.ext.settings.bottom_panel_menu_button(),
             child: new St.Icon({ icon_name: 'view-app-grid-symbolic', icon_size: ICON_SIZE }),
@@ -263,6 +269,7 @@ export class BottomPanel {
         const button = new St.Button({
             style_class: 'panel-button lattice-taskbar-button',
             style: this.radius(),
+            can_focus: true,
             accessible_name: app.get_name(),
             checked: focused,
             child: content,

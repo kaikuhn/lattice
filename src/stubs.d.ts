@@ -12,6 +12,7 @@ declare module 'resource:///org/gnome/shell/ui/swipeTracker.js';
 declare module 'gi://Tsparql?version=3.0';
 declare module 'resource:///org/gnome/shell/ui/altTab.js';
 declare module 'resource:///org/gnome/shell/ui/modalDialog.js';
+declare module 'resource:///org/gnome/shell/ui/ctrlAltTab.js';
 declare module 'resource:///org/gnome/shell/ui/overview.js' {
     export class Overview {
         show(): void;
