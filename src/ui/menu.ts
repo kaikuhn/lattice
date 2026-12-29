@@ -7,7 +7,7 @@
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
  * search still finds the hidden ones. As in GNOME's app grid, the favorites are
- * left out: dragging an app onto the bottom panel's taskbar pins it, dragging it
+ * left out while the bottom panel shows them: dragging an app onto the bottom panel's taskbar pins it, dragging it
  * from there back onto the page unpins it. Above and below the apps the search
  * sections in search/ show their results, e.g. a calculation or files.
  */
@@ -317,7 +317,8 @@ export class Menu {
      */
     private fill_grid() {
         const hidden = this.ext.settings.menu_hidden_apps();
-        const favorites = AppFavorites.getAppFavorites().getFavorites();
+        // They are in the taskbar instead, if it is there.
+        const favorites = this.ext.settings.bottom_panel() ? AppFavorites.getAppFavorites().getFavorites() : [];
         const text = this.entry!.text.trim();
         if (text) {
             const app_system = Shell.AppSystem.get_default();
