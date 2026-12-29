@@ -106,6 +106,7 @@ const {
 
 import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
 import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Tags from './utils/tags.js';
 import { get_current_path } from './utils/paths.js';
 
@@ -1059,6 +1060,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.inject_getter((WorkspaceAnimation as any).MonitorGroup.prototype, 'baseDistance', function (this: any) {
             return wom.layout_rows === -1 ? this._monitor.height : this._monitor.width;
         });
+
+        // No "Pinned to Dash" notification, from the app menus or a drop on the taskbar:
+        // the taskbar shows the change already, and GNOME's dash is gone with its overview.
+        this.inject(AppFavorites.getAppFavorites(), '_showNotification', () => {});
     }
 
     injections_remove() {

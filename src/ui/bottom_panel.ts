@@ -498,10 +498,8 @@ export class BottomPanel {
         // GNOME counts positions in the stored list, which also holds favorites without a
         // button, e.g. uninstalled ones. -1 appends.
         const index = next ? global.settings.get_strv('favorite-apps').filter((other) => other !== id).indexOf(next.get_id()) : -1;
-        // Without the notification that GNOME's addFavoriteAtPos() shows (48 to 51): the
-        // drop shows the result already, and the banner disturbed the next drags.
         if (favorites.isFavorite(id)) favorites.moveFavoriteToPos(id, index);
-        else (favorites as any)._addFavorite(id, index);
+        else favorites.addFavoriteAtPos(id, index);
         return true;
     }
 

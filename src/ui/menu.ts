@@ -215,8 +215,7 @@ export class Menu {
             handleDragOver: (source: any) => unpinned(source) ? DND.DragMotionResult.MOVE_DROP : DND.DragMotionResult.CONTINUE,
             acceptDrop: (source: any) => {
                 if (!unpinned(source)) return false;
-                // Without GNOME's notification, as the taskbar pins without it.
-                (AppFavorites.getAppFavorites() as any)._removeFavorite(source.app.get_id());
+                AppFavorites.getAppFavorites().removeFavorite(source.app.get_id());
                 return true;
             },
         };
