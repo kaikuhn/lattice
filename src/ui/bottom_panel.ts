@@ -114,6 +114,12 @@ export class BottomPanel {
             y_expand: true,
         });
         this.box.add_child(bar);
+        // Escape gives the focus back to the windows, as in GNOME's top bar.
+        bar.connect('key-press-event', (_actor: St.BoxLayout, event: Clutter.Event) => {
+            if (event.get_key_symbol() !== Clutter.KEY_Escape) return Clutter.EVENT_PROPAGATE;
+            global.display.focus_default_window(event.get_time());
+            return Clutter.EVENT_STOP;
+        });
         // Reachable with Ctrl+Alt+Tab, like GNOME's top bar, which GNOME skips while it is
         // hidden. Destroying the bar removes it again.
         Main.ctrlAltTabManager.addGroup(bar, _('Panel'), 'shell-focus-top-bar-symbolic',
