@@ -101,6 +101,9 @@ export class BottomPanel {
         const bar = new St.BoxLayout({
             name: 'panel',
             style_class: 'lattice-bottom-panel',
+            // Clutter only passes events to reactive actors; the keyboard navigation of
+            // Ctrl+Alt+Tab listens on the bar.
+            reactive: true,
             style: `background-color: transparent; box-shadow: none; height: ${HEIGHT}px;`,
             x_expand: true,
             y_expand: true,
