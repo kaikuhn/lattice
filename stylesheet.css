@@ -510,6 +510,10 @@ StBoxLayout#panel.lattice-bottom-panel .panel-button.clock-display .clock {
     box-shadow: none !important;
 }
 
+.lattice-taskbar {
+    -st-hfade-offset: 24px;
+}
+
 .lattice-taskbar-button {
     padding: 0 8px;
 }

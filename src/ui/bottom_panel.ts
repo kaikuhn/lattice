@@ -128,11 +128,33 @@ export class BottomPanel {
             child: new St.Icon({ icon_name: 'view-app-grid-symbolic', icon_size: ICON_SIZE }),
         });
         this.menu_button.connect('clicked', () => this.ext.menu?.toggle());
-        this.tasks = new St.BoxLayout({ x_expand: true, clip_to_allocation: true });
+        this.tasks = new St.BoxLayout({ x_expand: true });
         this.menus = new PopupMenuManager(this.tasks);
+        const scroll = new St.ScrollView({
+            style_class: 'lattice-taskbar',
+            hscrollbar_policy: St.PolicyType.EXTERNAL,
+            vscrollbar_policy: St.PolicyType.NEVER,
+            x_expand: true,
+            child: this.tasks,
+        });
+        // St.ScrollView turns the wheel into vertical scrolling only, so scroll sideways here.
+        scroll.connect('scroll-event', (_actor: St.ScrollView, event: Clutter.Event) => {
+            if (event.get_flags() & Clutter.EventFlags.FLAG_POINTER_EMULATED) return Clutter.EVENT_STOP;
+            const adjustment = scroll.hadjustment;
+            const direction = event.get_scroll_direction();
+            if (direction === Clutter.ScrollDirection.SMOOTH) {
+                const [dx, dy] = event.get_scroll_delta();
+                adjustment.adjust_for_scroll_event(dx + dy);
+            } else if (direction === Clutter.ScrollDirection.UP || direction === Clutter.ScrollDirection.LEFT) {
+                adjustment.value -= adjustment.step_increment;
+            } else {
+                adjustment.value += adjustment.step_increment;
+            }
+            return Clutter.EVENT_STOP;
+        });
 
         bar.add_child(this.menu_button);
-        for (const child of [panel._leftBox, this.tasks, panel._centerBox, panel._rightBox]) {
+        for (const child of [panel._leftBox, scroll, panel._centerBox, panel._rightBox]) {
             child.get_parent()?.remove_child(child);
             bar.add_child(child);
         }
@@ -318,6 +340,13 @@ export class BottomPanel {
             child: content,
         });
         button.connect('clicked', () => this.activate(app));
+        // Keyboard focus can land on a button scrolled out of view.
+        button.connect('key-focus-in', () => {
+            const adjustment = this.tasks!.hadjustment;
+            const box = button.get_allocation_box();
+            if (box.x1 < adjustment.value) adjustment.value = box.x1;
+            else if (box.x2 > adjustment.value + adjustment.page_size) adjustment.value = box.x2 - adjustment.page_size;
+        });
         on_click(button, () => {
             app.open_new_window(-1);
             Main.overview.hide();
