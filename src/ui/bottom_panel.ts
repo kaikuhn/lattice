@@ -1,11 +1,11 @@
 /**
- * Lattice's panel at the bottom of the primary monitor. If the user turns it on,
- * it replaces GNOME's top bar. It sits in a box like a tiled window. On the left
- * are a button for the menu page and the taskbar: GNOME's favorite apps, then
- * the other running apps of all workspaces. On the right are GNOME's own top bar
- * items: tray icons of other extensions, Quick Settings and the clock. They are
- * not rebuilt; GNOME's top bar boxes move into the panel and back, so items that
- * extensions add later land here too.
+ * Lattice's panel at the bottom of the primary monitor. Unless the user turns it
+ * off, it replaces GNOME's top bar. It sits in a box like a tiled window. On the
+ * left are a button for the menu page and the taskbar: GNOME's favorite apps,
+ * then the other running apps of all workspaces. On the right are GNOME's own top
+ * bar items, in their order there: the clock, tray icons of other extensions and
+ * Quick Settings. They are not rebuilt; GNOME's top bar boxes move into the panel
+ * and back, so items that extensions add later land here too.
  */
 
 import Clutter from 'gi://Clutter';
@@ -110,7 +110,7 @@ export class BottomPanel {
         this.menus = new PopupMenuManager(this.tasks);
 
         bar.add_child(this.menu_button);
-        for (const child of [panel._leftBox, this.tasks, panel._rightBox, panel._centerBox]) {
+        for (const child of [panel._leftBox, this.tasks, panel._centerBox, panel._rightBox]) {
             child.get_parent()?.remove_child(child);
             bar.add_child(child);
         }
