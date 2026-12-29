@@ -22,7 +22,7 @@ import { PopupMenuManager } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
 import { later_add, later_remove } from '../utils/lib.js';
-import { on_click, window_box } from './workspace_view.js';
+import { window_box } from './workspace_view.js';
 
 const HEIGHT = 48; // Of the box, in logical pixels
 const ICON_SIZE = 32;
@@ -343,24 +343,16 @@ export class BottomPanel {
             style: this.radius(),
             can_focus: true,
             accessible_name: app.get_name(),
+            // All three mouse buttons. St.Button's own click gesture takes every button, so a
+            // second gesture for the middle or right button would lose against it. Written as
+            // a number because St.ButtonMask's names differ between GNOME 48 and 51.
+            button_mask: 0b111,
             child: content,
         });
-        button.connect('clicked', () => this.activate(app));
-        // Keyboard focus can land on a button scrolled out of view.
-        button.connect('key-focus-in', () => {
-            const adjustment = this.tasks!.hadjustment;
-            const box = button.get_allocation_box();
-            if (box.x1 < adjustment.value) adjustment.value = box.x1;
-            else if (box.x2 > adjustment.value + adjustment.page_size) adjustment.value = box.x2 - adjustment.page_size;
-        });
-        on_click(button, () => {
-            app.open_new_window(-1);
-            Main.overview.hide();
-        }, Clutter.BUTTON_MIDDLE);
 
         // GNOME's app menu, as in its dash: open windows, new window, pin to the favorites, quit.
         let menu: any = null;
-        on_click(button, () => {
+        const open_menu = () => {
             if (!menu) {
                 // GNOME reads showSingleWindows; its typings spell it without the s.
                 menu = new AppMenu(button, St.Side.BOTTOM, { favoritesSection: true, showSingleWindows: true } as any);
@@ -375,7 +367,25 @@ export class BottomPanel {
                 button.connect('destroy', () => menu.destroy());
             }
             menu.open(BoxPointer.PopupAnimation.FULL);
-        }, Clutter.BUTTON_SECONDARY);
+        };
+
+        button.connect('clicked', (_button: St.Button, clicked_button: number) => {
+            if (clicked_button === Clutter.BUTTON_MIDDLE) {
+                app.open_new_window(-1);
+                Main.overview.hide();
+            } else if (clicked_button === Clutter.BUTTON_SECONDARY) {
+                open_menu();
+            } else {
+                this.activate(app);
+            }
+        });
+        // Keyboard focus can land on a button scrolled out of view.
+        button.connect('key-focus-in', () => {
+            const adjustment = this.tasks!.hadjustment;
+            const box = button.get_allocation_box();
+            if (box.x1 < adjustment.value) adjustment.value = box.x1;
+            else if (box.x2 > adjustment.value + adjustment.page_size) adjustment.value = box.x2 - adjustment.page_size;
+        });
         return button;
     }
 
