@@ -464,6 +464,9 @@ export class BottomPanel {
             else if (favorites.length > 0) this.tasks!.insert_child_above(this.placeholder, favorites[favorites.length - 1]);
             else this.tasks!.insert_child_at_index(this.placeholder, 0);
         }
+        // A dragged taskbar app keeps its button in place until the drop, so it shows where
+        // it came from. Where it would stay, a gap beside that button would be one too many.
+        this.placeholder.visible = index !== AppFavorites.getAppFavorites().getFavorites().indexOf(source.app);
         return AppFavorites.getAppFavorites().isFavorite(source.app.get_id())
             ? DND.DragMotionResult.MOVE_DROP
             : DND.DragMotionResult.COPY_DROP;
@@ -476,8 +479,10 @@ export class BottomPanel {
         this.end_drop();
         const favorites = AppFavorites.getAppFavorites();
         const id = source.app.get_id();
+        // Without the notification that GNOME's addFavoriteAtPos() shows (48 to 51): the
+        // drop shows the result already, and the banner disturbed the next drags.
         if (favorites.isFavorite(id)) favorites.moveFavoriteToPos(id, index);
-        else favorites.addFavoriteAtPos(id, index);
+        else (favorites as any)._addFavorite(id, index);
         return true;
     }
 
