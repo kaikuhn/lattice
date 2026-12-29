@@ -40,7 +40,7 @@ export class BottomPanel {
     private activities_visible = false;
     // Where the clock was in GNOME's top bar; another extension may have moved it.
     private clock_parent: St.Widget | null = null;
-    private clock_index = 0;
+    private clock_next: St.Widget | null = null; // The item after it, if any
     private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
     private fill_after_menu = false;
@@ -140,7 +140,7 @@ export class BottomPanel {
         const clock = panel.statusArea.dateMenu.container;
         const quick_settings = panel.statusArea.quickSettings.container;
         this.clock_parent = clock.get_parent();
-        this.clock_index = this.clock_parent!.get_children().indexOf(clock);
+        this.clock_next = clock.get_next_sibling();
         this.clock_parent!.remove_child(clock);
         quick_settings.get_parent().insert_child_below(clock, quick_settings);
         // Their corners follow the radius setting, like the panel's own buttons; also of
@@ -221,8 +221,12 @@ export class BottomPanel {
         this.styles.clear();
         const clock = panel.statusArea.dateMenu.container;
         clock.get_parent().remove_child(clock);
-        this.clock_parent!.insert_child_at_index(clock, this.clock_index);
+        // Before the same item, so items added meanwhile stay on their side.
+        // (Asking the item itself would fail if it was destroyed meanwhile.)
+        if (this.clock_parent!.get_children().includes(this.clock_next!)) this.clock_parent!.insert_child_below(clock, this.clock_next);
+        else this.clock_parent!.add_child(clock);
         this.clock_parent = null;
+        this.clock_next = null;
         // Another extension may have hidden it already.
         panel.statusArea.activities?.container.set_visible(this.activities_visible);
 
