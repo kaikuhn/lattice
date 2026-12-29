@@ -3,9 +3,9 @@
  * off, it replaces GNOME's top bar. It sits in a box like a tiled window. On the
  * left are a button for the menu page and the taskbar: GNOME's favorite apps,
  * then the other running apps of all workspaces. On the right are GNOME's own top
- * bar items, in their order there: the clock, tray icons of other extensions and
- * Quick Settings. They are not rebuilt; GNOME's top bar boxes move into the panel
- * and back, so items that extensions add later land here too.
+ * bar items: tray icons of other extensions, the clock and Quick Settings. They
+ * are not rebuilt; GNOME's top bar boxes move into the panel and back, so items
+ * that extensions add later land here too.
  */
 
 import Clutter from 'gi://Clutter';
@@ -34,6 +34,7 @@ export class BottomPanel {
     private tasks: St.BoxLayout | null = null;
     private menu_button: St.Button | null = null;
     private menus: any = null; // PopupMenuManager of the taskbar's app menus
+    private clock_index = 0; // Where the clock was in GNOME's top bar
     private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
 
@@ -114,6 +115,11 @@ export class BottomPanel {
             child.get_parent()?.remove_child(child);
             bar.add_child(child);
         }
+        // The clock goes to the right of the tray icons, before Quick Settings.
+        const clock = panel.statusArea.dateMenu.container;
+        this.clock_index = panel._centerBox.get_children().indexOf(clock);
+        panel._centerBox.remove_child(clock);
+        panel._rightBox.insert_child_below(clock, panel.statusArea.quickSettings.container);
         // Their corners follow the radius setting, like the panel's own buttons; also of
         // buttons that extensions add later.
         for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
@@ -174,6 +180,9 @@ export class BottomPanel {
             panel.add_child(child);
         }
         this.styles.clear();
+        const clock = panel.statusArea.dateMenu.container;
+        panel._rightBox.remove_child(clock);
+        panel._centerBox.insert_child_at_index(clock, this.clock_index);
         panel.statusArea.activities?.container.show();
 
         Main.layoutManager.removeChrome(this.host!);
