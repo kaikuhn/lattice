@@ -7,9 +7,10 @@
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
  * search still finds the hidden ones. As in GNOME's app grid, the favorites are
- * left out while the bottom panel shows them: dragging an app onto the bottom panel's taskbar pins it, dragging it
- * from there back onto the page unpins it. Above and below the apps the search
- * sections in search/ show their results, e.g. a calculation or files.
+ * left out while the bottom panel shows them: dragging an app onto the bottom
+ * panel's taskbar pins it, dragging it from there back onto the page unpins it.
+ * Above and below the apps the search sections in search/ show their results,
+ * e.g. a calculation or files.
  */
 
 import Clutter from 'gi://Clutter';

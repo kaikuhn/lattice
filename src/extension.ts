@@ -232,8 +232,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     theme_consistency_handler: ThemeConsistencyManager | null = null; // Manages theme consistency (session injection)
 
-
-
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
     bottom_panel: BottomPanel | null = null; // Lattice's panel, in place of GNOME's top bar if turned on
 
@@ -586,7 +584,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler.disable();
             this.theme_consistency_handler = null;
         }
-
 
         this.exceptions.cancel_pick();
         if (this.workspace_view) {
