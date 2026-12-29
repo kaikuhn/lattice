@@ -34,7 +34,9 @@ export class BottomPanel {
     private tasks: St.BoxLayout | null = null;
     private menu_button: St.Button | null = null;
     private menus: any = null; // PopupMenuManager of the taskbar's app menus
-    private clock_index = 0; // Where the clock was in GNOME's top bar
+    // Where the clock was in GNOME's top bar; another extension may have moved it.
+    private clock_parent: St.Widget | null = null;
+    private clock_index = 0;
     private styles = new Map<St.Widget, string | null>(); // GNOME's top bar buttons here, and their own inline style
     private fill_id = 0;
 
@@ -117,9 +119,11 @@ export class BottomPanel {
         }
         // The clock goes to the right of the tray icons, before Quick Settings.
         const clock = panel.statusArea.dateMenu.container;
-        this.clock_index = panel._centerBox.get_children().indexOf(clock);
-        panel._centerBox.remove_child(clock);
-        panel._rightBox.insert_child_below(clock, panel.statusArea.quickSettings.container);
+        const quick_settings = panel.statusArea.quickSettings.container;
+        this.clock_parent = clock.get_parent();
+        this.clock_index = this.clock_parent!.get_children().indexOf(clock);
+        this.clock_parent!.remove_child(clock);
+        quick_settings.get_parent().insert_child_below(clock, quick_settings);
         // Their corners follow the radius setting, like the panel's own buttons; also of
         // buttons that extensions add later.
         for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
@@ -194,8 +198,9 @@ export class BottomPanel {
         }
         this.styles.clear();
         const clock = panel.statusArea.dateMenu.container;
-        panel._rightBox.remove_child(clock);
-        panel._centerBox.insert_child_at_index(clock, this.clock_index);
+        clock.get_parent().remove_child(clock);
+        this.clock_parent!.insert_child_at_index(clock, this.clock_index);
+        this.clock_parent = null;
         panel.statusArea.activities?.container.show();
 
         Main.layoutManager.removeChrome(this.host!);
