@@ -37,6 +37,7 @@ export class BottomPanel {
     private buttons = new Map<Shell.App, St.Button>();
     private menu_button: St.Button | null = null;
     private menus: any = null; // PopupMenuManager of the taskbar's app menus
+    private activities_visible = false;
     // Where the clock was in GNOME's top bar; another extension may have moved it.
     private clock_parent: St.Widget | null = null;
     private clock_index = 0;
@@ -91,7 +92,9 @@ export class BottomPanel {
         Main.layoutManager.untrackChrome(panel_box);
         panel_box.hide();
         // The menu button replaces it.
-        panel.statusArea.activities?.container.hide();
+        const activities = panel.statusArea.activities?.container;
+        this.activities_visible = activities?.visible ?? false;
+        activities?.hide();
 
         this.host = new St.Widget();
         this.box = window_box(this.ext);
@@ -220,7 +223,8 @@ export class BottomPanel {
         clock.get_parent().remove_child(clock);
         this.clock_parent!.insert_child_at_index(clock, this.clock_index);
         this.clock_parent = null;
-        panel.statusArea.activities?.container.show();
+        // Another extension may have hidden it already.
+        panel.statusArea.activities?.container.set_visible(this.activities_visible);
 
         Main.layoutManager.removeChrome(this.host!);
         this.host!.destroy();
