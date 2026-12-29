@@ -33,6 +33,8 @@ export class BottomPanel {
     private host: St.Widget | null = null; // Reaches from the screen edge to the box's top; its size is the strut
     private box: St.Widget | null = null;
     private tasks: St.BoxLayout | null = null;
+    private apps: Shell.App[] = []; // In the taskbar, in its order
+    private buttons = new Map<Shell.App, St.Button>();
     private menu_button: St.Button | null = null;
     private menus: any = null; // PopupMenuManager of the taskbar's app menus
     // Where the clock was in GNOME's top bar; another extension may have moved it.
@@ -173,7 +175,7 @@ export class BottomPanel {
         for (const box of [panel._leftBox, panel._centerBox, panel._rightBox]) {
             for (const container of box.get_children()) this.style_button(container);
         }
-        this.queue_fill();
+        for (const button of this.buttons.values()) button.set_style(this.radius());
     }
 
     private radius(): string {
@@ -223,6 +225,8 @@ export class BottomPanel {
         this.host = null;
         this.box = null;
         this.tasks = null;
+        this.apps = [];
+        this.buttons.clear();
         this.menu_button = null;
         this.menus = null;
 
@@ -237,24 +241,46 @@ export class BottomPanel {
         // Coalesces bursts of signals, and lets an app menu that caused one close first.
         this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.fill_id = 0;
-            // Rebuilding would destroy an open app menu under the pointer; wait until it closes.
+            // Removing a button would destroy its open app menu under the pointer; wait until it closes.
             if (this.menus.activeMenu) this.fill_after_menu = true;
             else this.fill_tasks();
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    /** Rebuilds the taskbar, like GNOME's dash: the favorites, then the other running apps. */
+    /**
+     * Updates the taskbar, like GNOME's dash: the favorites, then the other running apps.
+     * Buttons of apps that stay are kept, with their key focus and hover.
+     */
     private fill_tasks() {
         if (!this.tasks) return;
-        this.tasks.destroy_all_children();
         const favorites = AppFavorites.getAppFavorites().getFavorites();
         const running = Shell.AppSystem.get_default().get_running().filter((app) => !favorites.includes(app));
+        // GNOME lists the last used first; the shown ones keep their place, new ones go last.
+        const staying = this.apps.filter((app) => running.includes(app));
+        this.apps = [...favorites, ...staying, ...running.filter((app) => !staying.includes(app))];
+
+        for (const [app, button] of this.buttons) {
+            if (this.apps.includes(app)) continue;
+            button.destroy();
+            this.buttons.delete(app);
+        }
         const focused = Shell.WindowTracker.get_default().focus_app;
-        for (const app of [...favorites, ...running]) this.tasks.add_child(this.task(app, app === focused));
+        this.apps.forEach((app, index) => {
+            let button = this.buttons.get(app);
+            if (!button) {
+                button = this.task(app);
+                this.buttons.set(app, button);
+                this.tasks!.add_child(button);
+            }
+            this.tasks!.set_child_at_index(button, index);
+            button.checked = app === focused;
+            // The running line, the last child of the button's content.
+            button.child.get_last_child()!.opacity = app.state === Shell.AppState.STOPPED ? 0 : 255;
+        });
     }
 
-    private task(app: Shell.App, focused: boolean): St.Button {
+    private task(app: Shell.App): St.Button {
         const content = new St.Widget({ layout_manager: new Clutter.BinLayout(), y_expand: true });
         content.add_child(new St.Bin({
             child: app.create_icon_texture(ICON_SIZE),
@@ -263,22 +289,19 @@ export class BottomPanel {
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         }));
-        // A line as wide as the icon, at the bottom edge of the panel.
-        if (app.state !== Shell.AppState.STOPPED) {
-            content.add_child(new St.Widget({
-                style_class: 'lattice-taskbar-running',
-                x_expand: true,
-                y_expand: true,
-                y_align: Clutter.ActorAlign.END,
-            }));
-        }
+        // A line as wide as the icon, at the bottom edge of the panel, shown while the app runs.
+        content.add_child(new St.Widget({
+            style_class: 'lattice-taskbar-running',
+            x_expand: true,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.END,
+        }));
 
         const button = new St.Button({
             style_class: 'panel-button lattice-taskbar-button',
             style: this.radius(),
             can_focus: true,
             accessible_name: app.get_name(),
-            checked: focused,
             child: content,
         });
         button.connect('clicked', () => this.activate(app));
