@@ -191,7 +191,10 @@ export class BottomPanel {
     private style_button(container: St.Widget) {
         const button = container.get_first_child() as St.Widget | null;
         if (!button) return;
-        if (!this.styles.has(button)) this.styles.set(button, button.get_style());
+        if (!this.styles.has(button)) {
+            this.styles.set(button, button.get_style());
+            button.connect('destroy', () => this.styles.delete(button));
+        }
         button.set_style(`${this.styles.get(button) ?? ''} ${this.radius()}`);
     }
 
