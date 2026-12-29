@@ -327,5 +327,6 @@ export class DisplayConfig {
 
         // Retile all forks with updated gap/grid values.
         this.ext.gaps.update_inner_gap();
+        this.ext.bottom_panel?.place();
     }
 }
