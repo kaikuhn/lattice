@@ -385,7 +385,8 @@ export class Menu {
         button.connect('clicked', (_button: St.Button, clicked_button: number) => {
             if (clicked_button === Clutter.BUTTON_SECONDARY) {
                 if (!menu) {
-                    menu = app_menu(button, app, St.Side.LEFT, this.menus);
+                    // Pinning only shows in the taskbar; GNOME's dash is gone with its overview.
+                    menu = app_menu(button, app, St.Side.LEFT, this.menus, this.ext.settings.bottom_panel());
                     menu.connect('open-state-changed', (_menu: any, open: boolean) => {
                         if (open || !this.fill_after_menu) return;
                         this.fill_after_menu = false;

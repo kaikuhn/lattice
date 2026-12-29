@@ -30,11 +30,11 @@ const ICON_SIZE = 32;
 
 /**
  * GNOME's app menu for `app`, as in its dash and app grid: open windows, new window,
- * pin to or unpin from the favorites, quit. It goes with `source`.
+ * pin to or unpin from the favorites if `favorites`, quit. It goes with `source`.
  */
-export function app_menu(source: St.Widget, app: Shell.App, side: St.Side, manager: any): any {
+export function app_menu(source: St.Widget, app: Shell.App, side: St.Side, manager: any, favorites: boolean): any {
     // GNOME reads showSingleWindows; its typings spell it without the s.
-    const menu = new AppMenu(source, side, { favoritesSection: true, showSingleWindows: true } as any);
+    const menu = new AppMenu(source, side, { favoritesSection: favorites, showSingleWindows: true } as any);
     menu.setApp(app);
     Main.uiGroup.add_child(menu.actor);
     manager.addMenu(menu);
@@ -415,7 +415,7 @@ export class BottomPanel {
         let menu: any = null;
         const open_menu = () => {
             if (!menu) {
-                menu = app_menu(button, app, St.Side.BOTTOM, this.menus);
+                menu = app_menu(button, app, St.Side.BOTTOM, this.menus, true);
                 menu.connect('open-state-changed', (_menu: any, open: boolean) => {
                     if (!open) this.fill_if_waiting();
                 });
