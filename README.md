@@ -64,7 +64,7 @@ A column of live workspace miniatures that shows only the area available for til
 
 ### Bottom Panel
 
-A panel at the bottom of the screen replaces GNOME's top bar; turn it off in the Panel section of the preferences to keep GNOME's top bar. It sits in a box like a tiled window, and tiled windows leave room for it. Its colours follow the GNOME theme; the Transparent Panel settings only apply to GNOME's top bar.
+A panel at the bottom of the screen replaces GNOME's top bar; turn it off in the Panel section of the preferences to keep GNOME's top bar. It sits in a box like a tiled window, and tiled windows leave room for it. Its colours follow the GNOME theme.
 
 - On the left: a button that opens the menu page (optional), then the taskbar with GNOME's favorite apps followed by the other running apps of all workspaces. Click an app to start it or bring it up; click it again to minimize it or cycle through its windows. Middle-click opens a new window, right-click shows GNOME's app menu (pin, new window, quit).
 - On the right: the items of GNOME's top bar, such as Quick Settings, the clock and the icons other extensions put there. For tray icons of apps, install the [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) extension.
@@ -90,13 +90,6 @@ An optional, highly interactive workspace switcher that replaces the default GNO
 - Dynamic active styling: the button for the active workspace uses a subtle border ring and text matching your GNOME accent color.
 - Menu toggle: a pill-shaped button with a custom symbolic icon to open or close Lattice's menu page.
 - Easy customization: enable or disable it via the Workspace Number Indicator setting under the "Workspace Overview" section in the preferences window.
-
-### Transparent Panel
-
-Make the GNOME top panel transparent. Options include:
-
-- Opacity control, from fully transparent (0%) to fully opaque (100%)
-- A blur-style backdrop that adds a subtle dark gradient behind the panel so text stays readable even on bright wallpapers
 
 ### Theme Consistency
 
@@ -170,10 +163,6 @@ Floating (untiled) windows snap to an invisible grid while you drag or resize th
 ### Show Window Titles
 
 Independently show or hide title bars on tiled windows, separate from the minimize/maximize/close button toggles.
-
-### Top Smart Gap
-
-When the panel is set to fully transparent (0% opacity), an extra configurable gap appears between the panel and the topmost window edge, replacing the normal top outer gap in that state.
 
 ### Debug Mode
 

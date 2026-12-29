@@ -186,7 +186,7 @@ export class Menu {
         const area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(monitor.index);
         const column = this.ext.workspace_view?.column_box(monitor);
         const left = column ? column.x + column.width + this.ext.gap_outer : area.x - monitor.x + this.ext.gap_outer;
-        const top = area.y - monitor.y + this.ext.gap_top;
+        const top = area.y - monitor.y + this.ext.gap_outer;
         const box = window_box(this.ext);
         box.set_position(left, top);
         box.set_size(area.x - monitor.x + area.width - this.ext.gap_outer - left, area.y - monitor.y + area.height - this.ext.gap_outer - top);

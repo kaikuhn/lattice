@@ -52,7 +52,6 @@ import type { AnimationStyle } from './ui/workspace_animation.js';
 import { WindowAnimationManager } from './ui/window_animation.js';
 import type { WindowAnimationStyle } from './ui/window_animation.js';
 import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
-import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { WorkspaceView } from './ui/workspace_view.js';
 import { BottomPanel } from './ui/bottom_panel.js';
 import { Menu } from './ui/menu.js';
@@ -181,13 +180,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     gap_outer_prev: number = 0; // Previously-set value of the outer gap
 
-    /**
-     * Effective top-side outer gap. When the panel is fully transparent
-     * (panel-transparency enabled AND opacity == 0) this equals the
-     * panel-top-gap setting; otherwise it equals gap_outer.
-     */
-    gap_top: number = 0;
-
     grab_op: GrabOp.GrabOp | null = null; // Information about a current possible grab operation
 
     ignore_display_update: boolean = false; // A display config update is triggered on a workspace addition
@@ -239,7 +231,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     theme_consistency_handler: ThemeConsistencyManager | null = null; // Manages theme consistency (session injection)
 
-    panel_transparency_handler: PanelTransparencyManager | null = null; // Manages panel transparency CSS injection
 
 
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
@@ -363,9 +354,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         const id_bottom_panel = this.settings.ext.connect('changed::bottom-panel', () => {
             this.bottom_panel?.set_enabled(this.settings.bottom_panel());
-            // The transparency and top gap of the top bar do not apply without the top bar.
-            this.toggle_panel_transparency(this.settings.panel_transparency(), false);
-            this.gaps.on_gap_top();
         });
         this._settings_signal_ids.push([this.settings.ext, id_bottom_panel]);
 
@@ -373,28 +361,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.toggle_theme_consistency(this.settings.theme_consistency_style());
         });
         this._settings_signal_ids.push([this.settings.ext, id_theme_style]);
-
-        // Panel transparency settings signals
-        const id_panel_trans = this.settings.ext.connect('changed::panel-transparency', () => {
-            this.toggle_panel_transparency(this.settings.panel_transparency());
-            // Recompute top gap when transparency is toggled on/off
-            this.gaps.on_gap_top();
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_panel_trans]);
-
-        const id_panel_opacity = this.settings.ext.connect('changed::panel-transparency-opacity', () => {
-            this.panel_transparency_handler?.updateOpacity(
-                this.settings.panel_transparency_opacity()
-            );
-            // Recompute top gap — opacity=0 enables the smart top gap
-            this.gaps.on_gap_top();
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_panel_opacity]);
-
-        const id_panel_top_gap = this.settings.ext.connect('changed::panel-top-gap', () => {
-            this.gaps.on_gap_top();
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_panel_top_gap]);
 
         const id_ws_num = this.settings.ext.connect('changed::workspace-number-indicator', () => {
             _toggle_workspace_number_indicator(this.settings.workspace_number_indicator());
@@ -462,7 +428,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         );
         this.window_animation_handler.enable();
         this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
-        this.toggle_panel_transparency(this.settings.panel_transparency(), false);
 
         this.workspace_view = new WorkspaceView(this);
         this.workspace_view.enable();
@@ -621,10 +586,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler = null;
         }
 
-        if (this.panel_transparency_handler) {
-            this.panel_transparency_handler.disable();
-            this.panel_transparency_handler = null;
-        }
 
         this.exceptions.cancel_pick();
         if (this.workspace_view) {
@@ -1115,9 +1076,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.column_size = this.settings.column_size() * this.dpi;
         this.row_size = this.settings.row_size() * this.dpi;
-
-        // Recompute the effective top gap after loading all gap settings
-        this.gaps.compute_gap_top();
     }
 
     monitor_work_area(monitor: number): Rectangle {
@@ -2049,10 +2007,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler.disable();
             this.theme_consistency_handler = null;
         }
-        if (this.panel_transparency_handler) {
-            this.panel_transparency_handler.disable();
-            this.panel_transparency_handler = null;
-        }
         if (this.window_buttons_manager) {
             this.window_buttons_manager.disable();
             this.window_buttons_manager = null;
@@ -2148,11 +2102,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         // 5. Restore theme consistency if user had it enabled
         if (this.settings.theme_consistency_style() !== 'default') {
             this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
-        }
-
-        // 7b. Restore panel transparency if user had it enabled
-        if (this.settings.panel_transparency()) {
-            this.toggle_panel_transparency(true, false);
         }
 
         // 7. Update panel icon to on/off based on auto_tiler state
@@ -2279,25 +2228,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         if (save) {
             this.settings.set_theme_consistency_style(style);
-        }
-    }
-
-    toggle_panel_transparency(enabled: boolean, save: boolean = true): void {
-        // Its stylesheet would also tint the bottom panel, which follows the GNOME theme.
-        if (enabled && !this.settings.bottom_panel()) {
-            if (!this.panel_transparency_handler) {
-                this.panel_transparency_handler = new PanelTransparencyManager(
-                    this.settings.panel_transparency_opacity(),
-                );
-            }
-            this.panel_transparency_handler.enable();
-        } else {
-            this.panel_transparency_handler?.disable();
-            this.panel_transparency_handler = null;
-        }
-
-        if (save) {
-            this.settings.set_panel_transparency(enabled);
         }
     }
 

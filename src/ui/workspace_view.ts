@@ -218,9 +218,9 @@ export class WorkspaceView {
         const left = this.sidebar ? 0 : area.x - monitor.x;
         return new Rectangle([
             left + this.ext.gap_outer,
-            area.y - monitor.y + this.ext.gap_top,
+            area.y - monitor.y + this.ext.gap_outer,
             this.column_width(monitor),
-            area.height - this.ext.gap_top - this.ext.gap_outer,
+            area.height - this.ext.gap_outer * 2,
         ]);
     }
 
@@ -392,8 +392,8 @@ export class WorkspaceView {
             const width = this.column_width(monitor);
             this.sidebar.set_position(monitor.x, area.y);
             this.sidebar.set_size(this.ext.gap_outer + width, area.height);
-            this.column.set_position(this.ext.gap_outer, this.ext.gap_top);
-            this.column.set_size(width, area.height - this.ext.gap_top - this.ext.gap_outer);
+            this.column.set_position(this.ext.gap_outer, this.ext.gap_outer);
+            this.column.set_size(width, area.height - this.ext.gap_outer * 2);
         }
 
         this.column.destroy_all_children();

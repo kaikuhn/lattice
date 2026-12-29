@@ -334,7 +334,7 @@ export default class LatticePreferences extends ExtensionPreferences {
         wsNumberIndicatorRow.connect('notify::active', updateWsIndicatorSensitivity);
         updateWsIndicatorSensitivity();
 
-        // Panel Transparency Group
+        // Panel Group
         const panelGroup = new Adw.PreferencesGroup({
             title: _('Panel'),
         });
@@ -354,44 +354,6 @@ export default class LatticePreferences extends ExtensionPreferences {
         panelGroup.add(menuButtonRow);
         settings.bind('bottom-panel-menu-button', menuButtonRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
         settings.bind('bottom-panel', menuButtonRow as any, 'sensitive', Gio.SettingsBindFlags.GET);
-
-        const panelTransRow = new Adw.SwitchRow({
-            title: _('Transparent Panel'),
-            subtitle: _('Remove the panel background color'),
-        });
-        panelGroup.add(panelTransRow);
-        settings.bind('panel-transparency', panelTransRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
-
-        const panelOpacityRow = new Adw.SpinRow({
-            title: _('Panel Opacity (%)'),
-            subtitle: _('0 = fully transparent, 100 = fully opaque'),
-            adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 5 }),
-        });
-        panelGroup.add(panelOpacityRow);
-        settings.bind('panel-transparency-opacity', panelOpacityRow as any, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-        const panelTopGapRow = new Adw.SpinRow({
-            title: _('Top Smart Gap'),
-            subtitle: _('Gap between the transparent panel and window top edge (replaces top outer gap when panel is fully transparent)'),
-            adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 1 }),
-        });
-        panelGroup.add(panelTopGapRow);
-        settings.bind('panel-top-gap', panelTopGapRow as any, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-        /** Show/hide the Top Smart Gap row based on panel transparency state */
-        const updatePanelTopGapVisibility = () => {
-            const fullyTransparent = panelTransRow.active && panelOpacityRow.value === 0;
-            panelTopGapRow.visible = fullyTransparent;
-        };
-        panelTransRow.connect('notify::active', updatePanelTopGapVisibility);
-        panelOpacityRow.connect('notify::value', updatePanelTopGapVisibility);
-        // Set initial state
-        updatePanelTopGapVisibility();
-
-        // They style GNOME's top bar, which the bottom panel replaces.
-        for (const row of [panelTransRow, panelOpacityRow, panelTopGapRow]) {
-            settings.bind('bottom-panel', row as any, 'sensitive', Gio.SettingsBindFlags.GET | Gio.SettingsBindFlags.INVERT_BOOLEAN);
-        }
 
         // Panel Indicator Group
         const panelIndicatorGroup = new Adw.PreferencesGroup({
