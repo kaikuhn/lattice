@@ -90,7 +90,8 @@ export class BottomPanel {
     private fill_later = false; // A fill waits for an app menu to close or a drag to end
     private dragging = false; // An app is dragged, from the taskbar or the menu page
     private placeholder: St.Widget | null = null; // The gap where a dragged app would go
-    private drop_index = -1; // Among the favorites, without the dragged app
+    // The favorite the gap is before; null: after the last one; undefined: no gap.
+    private drop_next: Shell.App | null | undefined = undefined;
     // Closes the gap once a drag leaves the taskbar.
     private drag_monitor = {
         dragMotion: (event: any) => {
@@ -455,14 +456,14 @@ export class BottomPanel {
      */
     private drag_over(source: any, x: number): number {
         if (!(source?.app instanceof Shell.App)) return DND.DragMotionResult.CONTINUE;
-        const favorites = AppFavorites.getAppFavorites().getFavorites()
-            .filter((app) => app !== source.app)
-            .map((app) => this.buttons.get(app))
-            .filter((button): button is St.Button => button !== undefined);
-        const index = favorites.filter((button) => {
-            const box = button.get_allocation_box();
+        // Favorites added while a refill waits have no button yet.
+        const shown = AppFavorites.getAppFavorites().getFavorites().filter((app) => this.buttons.has(app));
+        const others = shown.filter((app) => app !== source.app);
+        const index = others.filter((app) => {
+            const box = this.buttons.get(app)!.get_allocation_box();
             return (box.x1 + box.x2) / 2 < x;
         }).length;
+        const next = others[index] ?? null;
 
         if (!this.placeholder) {
             this.placeholder = new St.Bin({
@@ -472,16 +473,16 @@ export class BottomPanel {
             });
             DND.addDragMonitor(this.drag_monitor);
         }
-        if (index !== this.drop_index) {
-            this.drop_index = index;
+        if (next !== this.drop_next) {
+            this.drop_next = next;
             this.placeholder.get_parent()?.remove_child(this.placeholder);
-            if (index < favorites.length) this.tasks!.insert_child_below(this.placeholder, favorites[index]);
-            else if (favorites.length > 0) this.tasks!.insert_child_above(this.placeholder, favorites[favorites.length - 1]);
+            if (next) this.tasks!.insert_child_below(this.placeholder, this.buttons.get(next)!);
+            else if (others.length > 0) this.tasks!.insert_child_above(this.placeholder, this.buttons.get(others[others.length - 1])!);
             else this.tasks!.insert_child_at_index(this.placeholder, 0);
         }
         // A dragged taskbar app keeps its button in place until the drop, so it shows where
         // it came from. Where it would stay, a gap beside that button would be one too many.
-        this.placeholder.visible = index !== AppFavorites.getAppFavorites().getFavorites().indexOf(source.app);
+        this.placeholder.visible = index !== shown.indexOf(source.app);
         return AppFavorites.getAppFavorites().isFavorite(source.app.get_id())
             ? DND.DragMotionResult.MOVE_DROP
             : DND.DragMotionResult.COPY_DROP;
@@ -490,10 +491,13 @@ export class BottomPanel {
     /** Pins the dropped app where the gap is, or moves it there if it is pinned already. */
     private drop(source: any): boolean {
         if (!(source?.app instanceof Shell.App) || !this.placeholder) return false;
-        const index = this.drop_index;
+        const next = this.drop_next;
         this.close_gap();
         const favorites = AppFavorites.getAppFavorites();
         const id = source.app.get_id();
+        // GNOME counts positions in the stored list, which also holds favorites without a
+        // button, e.g. uninstalled ones. -1 appends.
+        const index = next ? global.settings.get_strv('favorite-apps').filter((other) => other !== id).indexOf(next.get_id()) : -1;
         // Without the notification that GNOME's addFavoriteAtPos() shows (48 to 51): the
         // drop shows the result already, and the banner disturbed the next drags.
         if (favorites.isFavorite(id)) favorites.moveFavoriteToPos(id, index);
@@ -517,7 +521,7 @@ export class BottomPanel {
         DND.removeDragMonitor(this.drag_monitor);
         this.placeholder.destroy();
         this.placeholder = null;
-        this.drop_index = -1;
+        this.drop_next = undefined;
     }
 
     /**
