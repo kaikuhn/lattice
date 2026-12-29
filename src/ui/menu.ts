@@ -14,6 +14,8 @@
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -27,6 +29,7 @@ import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
 import { window_box } from './workspace_view.js';
+import { later_add, later_remove } from '../utils/lib.js';
 import { app_menu, drag_app } from './bottom_panel.js';
 import type { SearchResult, SearchSection } from './search/section.js';
 import { CalculatorSection } from './search/calculator.js';
@@ -81,6 +84,8 @@ export class Menu {
     private shown: Shell.App[] = []; // The apps in the grid, in order
     private editing = false; // Clicking an app toggles whether the grid shows it
     private menus: any = null; // PopupMenuManager of the apps' menus
+    private fill_id = 0;
+    private fill_after_menu = false;
     private target = 0; // Where the page is heading
     private sections: SearchSection[] = []; // In the order shown, above and below the grid
     private results = new Map<SearchSection, Shown>(); // While the page exists
@@ -216,7 +221,7 @@ export class Menu {
             },
         };
         this.menus = new PopupMenuManager(this.page);
-        AppFavorites.getAppFavorites().connectObject('changed', () => this.fill_grid(), this.page);
+        AppFavorites.getAppFavorites().connectObject('changed', () => this.queue_fill(), this.page);
 
         const width = box.width - 2 * SPACING;
         const search_width = Math.min(SEARCH_WIDTH, width);
@@ -345,6 +350,21 @@ export class Menu {
         for (const child of apps.get_children()) if (child !== grid) child.visible = text !== '';
     }
 
+    /**
+     * Refills the grid after the favorites changed, once the drop or the menu item that
+     * changed them is done: refilling destroys the tiles, also a dragged one or the one
+     * with the open menu. Waits until an open menu closes, as the taskbar does.
+     */
+    private queue_fill() {
+        if (this.fill_id) return;
+        this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this.fill_id = 0;
+            if (this.menus.activeMenu) this.fill_after_menu = true;
+            else this.fill_grid();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     private tile(app: Shell.App): St.Button {
         const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
         box.add_child(app.create_icon_texture(ICON_SIZE));
@@ -364,7 +384,14 @@ export class Menu {
         let menu: any = null;
         button.connect('clicked', (_button: St.Button, clicked_button: number) => {
             if (clicked_button === Clutter.BUTTON_SECONDARY) {
-                menu ??= app_menu(button, app, St.Side.LEFT, this.menus);
+                if (!menu) {
+                    menu = app_menu(button, app, St.Side.LEFT, this.menus);
+                    menu.connect('open-state-changed', (_menu: any, open: boolean) => {
+                        if (open || !this.fill_after_menu) return;
+                        this.fill_after_menu = false;
+                        this.queue_fill();
+                    });
+                }
                 menu.open(BoxPointer.PopupAnimation.FULL);
             } else {
                 if (this.editing) this.toggle_hidden(app);
@@ -538,6 +565,9 @@ export class Menu {
     }
 
     private destroy() {
+        if (this.fill_id) later_remove(this.fill_id);
+        this.fill_id = 0;
+        this.fill_after_menu = false;
         this.search?.cancel();
         this.search = null;
         global.window_group.remove_all_transitions();
