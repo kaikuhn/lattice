@@ -44,6 +44,7 @@ const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overvie
 const FADE = 24; // The faded top and bottom edge of the scrolling miniatures, as -st-vfade-offset in stylesheet.css
 const EDGE = 48; // How far from the top or bottom edge a dragged window scrolls the miniatures
 const EDGE_SPEED = 12; // Pixels per frame at the very edge
+const SCROLL_TIME = 250; // ms, to scroll the active miniature into view
 
 const wom = (global as any).workspace_manager;
 
@@ -154,6 +155,7 @@ export class WorkspaceView {
     private columns: Column[] = []; // Miniatures and the drop zones between them, per column
     private selected = new Set<Meta.Window>(); // Windows selected with Ctrl+click
     private active_shown = -1; // The active workspace the miniatures were last scrolled to
+    private scroll_to: number | null = null; // Where the miniatures glide to, until they are there
     private scroll_speed = 0; // Of the scrolling during a drag, in pixels per frame
     private scroll_id = 0;
 
@@ -415,7 +417,10 @@ export class WorkspaceView {
         this.columns = [];
 
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || !this.column) return;
+        if (!monitor || !this.column) {
+            this.scroll_to = null;
+            return;
+        }
 
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
@@ -453,7 +458,7 @@ export class WorkspaceView {
     /**
      * Stacks one miniature per workspace in `parent`, `width` wide; they scroll when
      * they do not all fit in `height`, and keep the position `scrolled`. Only after
-     * a workspace switch they scroll as far as the active one needs to be seen. The
+     * a workspace switch they glide as far as the active one needs to be seen. The
      * drop zones between them and the trash zone at the bottom stay hidden until a
      * drag starts; the trash zone keeps its room, below the scrolling part.
      */
@@ -485,16 +490,26 @@ export class WorkspaceView {
 
         // St.Viewport keeps the value it finds when it is allocated, so the position
         // survives the rebuild if the adjustment has the final values already.
-        let value = scrolled;
         const active = wom.get_active_workspace_index();
         const current = column.minis[active];
         if (active !== this.active_shown && current) {
             this.active_shown = active;
-            if (current.y - FADE < value) value = current.y - FADE;
-            else if (current.y + current.height + FADE > value + view.height) value = current.y + current.height + FADE - view.height;
+            if (current.y - FADE < scrolled) this.scroll_to = current.y - FADE;
+            else if (current.y + current.height + FADE > scrolled + view.height) this.scroll_to = current.y + current.height + FADE - view.height;
         }
         const page = view.height;
-        view.vadjustment.set_values(value, 0, Math.max(y, page), page / 6, page - page / 6, page);
+        view.vadjustment.set_values(scrolled, 0, Math.max(y, page), page / 6, page - page / 6, page);
+        // The miniatures are rebuilt several times during a workspace switch; each new
+        // column glides on from where the last one was.
+        if (this.scroll_to !== null) {
+            view.vadjustment.ease(this.scroll_to, {
+                duration: SCROLL_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onStopped: (finished: boolean) => {
+                    if (finished) this.scroll_to = null;
+                },
+            });
+        }
 
         // Added after the miniatures, so the zones lie above their edges. With a
         // fixed number of workspaces, none can be inserted. The last workspace is
