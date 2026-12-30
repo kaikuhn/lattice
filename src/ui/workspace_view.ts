@@ -72,12 +72,16 @@ export function on_click(actor: Clutter.Actor, callback: () => void, button: num
 /**
  * Clutter clips children only to rectangles, so the window clones would show
  * through the rounded corners of a miniature. This paints the four corners in
- * the background colour of the column the miniature sits in.
+ * the background colour of the column the miniature sits in: the nearest
+ * widget above it with a background, as the scrolling part between has none.
  */
 function corner_mask(width: number, height: number): St.DrawingArea {
     const mask = new St.DrawingArea({ width, height });
     mask.connect('repaint', () => {
-        const color = (mask.get_parent()!.get_parent() as St.Widget).get_theme_node().get_background_color();
+        let box = mask.get_parent()!.get_parent();
+        while (box instanceof St.Widget && box.get_theme_node().get_background_color().alpha === 0) box = box.get_parent();
+        if (!(box instanceof St.Widget)) return;
+        const color = box.get_theme_node().get_background_color();
         const cr = mask.get_context();
         const r = MINIATURE_RADIUS;
         cr.setSourceRGBA(color.red / 255, color.green / 255, color.blue / 255, color.alpha / 255);
