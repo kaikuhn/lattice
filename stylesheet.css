@@ -379,6 +379,11 @@
     }
 }
 /* ── Workspace miniatures (src/ui/workspace_view.ts) ──────────── */
+/* Fades out the top and bottom edge where more miniatures are scrolled away; FADE in workspace_view.ts */
+.lattice-miniatures {
+    -st-vfade-offset: 24px;
+}
+
 .lattice-miniature-frame {
     border: 2px solid rgba(255, 255, 255, 0.15);
 }
