@@ -416,16 +416,18 @@ export class WorkspaceView {
         }
 
         this.untrack();
-        // null: the column is new, nothing was scrolled yet.
-        const scrolled = this.columns[0]?.view.vadjustment.value ?? null;
+        const previous = this.columns[0];
         this.trash = [];
         this.columns = [];
 
+        // A destroyed column has already been dropped here, so `previous` is only read below.
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor || !this.column) {
             this.scroll_to = null;
             return;
         }
+        // null: the column is new, nothing was scrolled yet.
+        const scrolled = previous?.view.vadjustment.value ?? null;
 
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
