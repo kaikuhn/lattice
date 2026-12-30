@@ -416,7 +416,8 @@ export class WorkspaceView {
         }
 
         this.untrack();
-        const scrolled = this.columns[0]?.view.vadjustment.value ?? 0;
+        // null: the column is new, nothing was scrolled yet.
+        const scrolled = this.columns[0]?.view.vadjustment.value ?? null;
         this.trash = [];
         this.columns = [];
 
@@ -461,12 +462,13 @@ export class WorkspaceView {
 
     /**
      * Stacks one miniature per workspace in `parent`, `width` wide; they scroll when
-     * they do not all fit in `height`, and keep the position `scrolled`. Only after
-     * a workspace switch they glide as far as the active one needs to be seen. The
+     * they do not all fit in `height`, and keep the position `scrolled`. A new column
+     * (`scrolled` null) starts with the active one in view; after a workspace switch
+     * they glide as far as the active one needs to be seen. The
      * drop zones between them and the trash zone at the bottom stay hidden until a
      * drag starts; the trash zone keeps its room, below the scrolling part.
      */
-    private fill_column(parent: St.Widget, width: number, height: number, scrolled: number, clicked: (index: number) => void) {
+    private fill_column(parent: St.Widget, width: number, height: number, scrolled: number | null, clicked: (index: number) => void) {
         const n = wom.get_n_workspaces();
         const content = new St.Viewport();
         const view = new St.ScrollView({
@@ -496,13 +498,18 @@ export class WorkspaceView {
         // survives the rebuild if the adjustment has the final values already.
         const active = wom.get_active_workspace_index();
         const current = column.minis[active];
-        if (active !== this.active_shown && current) {
+        let value = scrolled ?? 0;
+        if ((active !== this.active_shown || scrolled === null) && current) {
             this.active_shown = active;
-            if (current.y - FADE < scrolled) this.scroll_to = current.y - FADE;
-            else if (current.y + current.height + FADE > scrolled + view.height) this.scroll_to = current.y + current.height + FADE - view.height;
+            let target = value;
+            if (current.y - FADE < value) target = current.y - FADE;
+            else if (current.y + current.height + FADE > value + view.height) target = current.y + current.height + FADE - view.height;
+            // A column that just appears starts there; one already shown glides there.
+            if (scrolled === null) value = target;
+            else if (target !== value) this.scroll_to = target;
         }
         const page = view.height;
-        view.vadjustment.set_values(scrolled, 0, Math.max(y, page), page / 6, page - page / 6, page);
+        view.vadjustment.set_values(value, 0, Math.max(y, page), page / 6, page - page / 6, page);
         // The miniatures are rebuilt several times during a workspace switch; each new
         // column glides on from where the last one was.
         if (this.scroll_to !== null) {
