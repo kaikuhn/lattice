@@ -6,21 +6,32 @@
  * miniatures, where they are on the workspace; on the right, in a box like a
  * tiled window, a search box and a grid of the installed apps. The eye button
  * beside the search box switches to choosing which apps the grid shows; the
- * search still finds the hidden ones. Above and below the apps the search
- * sections in search/ show their results, e.g. a calculation or files.
+ * search still finds the hidden ones. As in GNOME's app grid, the favorites are
+ * left out while the bottom panel shows them: dragging an app onto the bottom
+ * panel's taskbar pins it, dragging it from there back onto the page unpins it.
+ * Above and below the apps the search sections in search/ show their results,
+ * e.g. a calculation or files.
  */
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
+import { PopupMenuManager } from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { SwipeTracker } from 'resource:///org/gnome/shell/ui/swipeTracker.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import type { Ext } from '../extension.js';
 import { window_box } from './workspace_view.js';
+import { later_add, later_remove } from '../utils/lib.js';
+import { app_menu, drag_app } from './bottom_panel.js';
 import type { SearchResult, SearchSection } from './search/section.js';
 import { CalculatorSection } from './search/calculator.js';
 import { FilesSection } from './search/files.js';
@@ -73,6 +84,9 @@ export class Menu {
     private apps: Shell.App[] = [];
     private shown: Shell.App[] = []; // The apps in the grid, in order
     private editing = false; // Clicking an app toggles whether the grid shows it
+    private menus: any = null; // PopupMenuManager of the apps' menus
+    private fill_id = 0;
+    private fill_after_menu = false;
     private target = 0; // Where the page is heading
     private sections: SearchSection[] = []; // In the order shown, above and below the grid
     private results = new Map<SearchSection, Shown>(); // While the page exists
@@ -130,8 +144,13 @@ export class Menu {
         this.sections = [];
     }
 
+    /** Whether the page is open or opening. */
+    get opened(): boolean {
+        return this.target === 1;
+    }
+
     toggle() {
-        if (this.target === 1) this.close();
+        if (this.opened) this.close();
         else this.open();
     }
 
@@ -164,9 +183,10 @@ export class Menu {
             width: monitor.width,
             height: monitor.height,
         });
-        // Below the panel, which stays on top as in GNOME's overview.
+        // Below the panels, which stay on top as in GNOME's overview.
         Main.layoutManager.uiGroup.add_child(this.page);
         Main.layoutManager.uiGroup.set_child_below_sibling(this.page, Main.layoutManager.panelBox);
+        this.ext.bottom_panel?.raise_above(this.page);
 
         this.sheet = new St.Widget({ width: monitor.width, height: monitor.height });
         this.page.add_child(this.sheet);
@@ -185,11 +205,23 @@ export class Menu {
         const area = global.workspace_manager.get_active_workspace().get_work_area_for_monitor(monitor.index);
         const column = this.ext.workspace_view?.column_box(monitor);
         const left = column ? column.x + column.width + this.ext.gap_outer : area.x - monitor.x + this.ext.gap_outer;
-        const top = area.y - monitor.y + this.ext.gap_top;
+        const top = area.y - monitor.y + this.ext.gap_outer;
         const box = window_box(this.ext);
         box.set_position(left, top);
         box.set_size(area.x - monitor.x + area.width - this.ext.gap_outer - left, area.y - monitor.y + area.height - this.ext.gap_outer - top);
         this.sheet.add_child(box);
+        // Unpins an app dragged here from the taskbar.
+        const unpinned = (source: any) => source?.from_taskbar && AppFavorites.getAppFavorites().isFavorite(source.app.get_id());
+        (box as any)._delegate = {
+            handleDragOver: (source: any) => unpinned(source) ? DND.DragMotionResult.MOVE_DROP : DND.DragMotionResult.CONTINUE,
+            acceptDrop: (source: any) => {
+                if (!unpinned(source)) return false;
+                AppFavorites.getAppFavorites().removeFavorite(source.app.get_id());
+                return true;
+            },
+        };
+        this.menus = new PopupMenuManager(this.page);
+        AppFavorites.getAppFavorites().connectObject('changed', () => this.queue_fill(), this.page);
 
         const width = box.width - 2 * SPACING;
         const search_width = Math.min(SEARCH_WIDTH, width);
@@ -290,6 +322,8 @@ export class Menu {
      */
     private fill_grid() {
         const hidden = this.ext.settings.menu_hidden_apps();
+        // They are in the taskbar instead, if it is there.
+        const favorites = this.ext.settings.bottom_panel() ? AppFavorites.getAppFavorites().getFavorites() : [];
         const text = this.entry!.text.trim();
         if (text) {
             const app_system = Shell.AppSystem.get_default();
@@ -297,9 +331,9 @@ export class Menu {
                 .map((id) => app_system.lookup_app(id))
                 .filter((app): app is Shell.App => app !== null && app.app_info?.should_show() !== false);
         } else if (this.editing) {
-            this.shown = this.apps;
+            this.shown = this.apps.filter((app) => !favorites.includes(app));
         } else {
-            this.shown = this.apps.filter((app) => !hidden.includes(app.get_id()));
+            this.shown = this.apps.filter((app) => !favorites.includes(app) && !hidden.includes(app.get_id()));
         }
 
         const grid = this.grid!;
@@ -316,6 +350,21 @@ export class Menu {
         for (const child of apps.get_children()) if (child !== grid) child.visible = text !== '';
     }
 
+    /**
+     * Refills the grid after the favorites changed, once the drop or the menu item that
+     * changed them is done: refilling destroys the tiles, also a dragged one or the one
+     * with the open menu. Waits until an open menu closes, as the taskbar does.
+     */
+    private queue_fill() {
+        if (this.fill_id) return;
+        this.fill_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
+            this.fill_id = 0;
+            if (this.menus.activeMenu) this.fill_after_menu = true;
+            else this.fill_grid();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     private tile(app: Shell.App): St.Button {
         const box = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, x_expand: true });
         box.add_child(app.create_icon_texture(ICON_SIZE));
@@ -328,12 +377,29 @@ export class Menu {
             can_focus: true,
             width: TILE_SIZE,
             height: TILE_SIZE,
+            // All three mouse buttons, for the right click; see the taskbar's buttons.
+            button_mask: 0b111,
             child: box,
         });
-        button.connect('clicked', () => {
-            if (this.editing) this.toggle_hidden(app);
-            else this.launch(app);
+        let menu: any = null;
+        button.connect('clicked', (_button: St.Button, clicked_button: number) => {
+            if (clicked_button === Clutter.BUTTON_SECONDARY) {
+                if (!menu) {
+                    // Pinning only shows in the taskbar; GNOME's dash is gone with its overview.
+                    menu = app_menu(button, app, St.Side.LEFT, this.menus, this.ext.settings.bottom_panel());
+                    menu.connect('open-state-changed', (_menu: any, open: boolean) => {
+                        if (open || !this.fill_after_menu) return;
+                        this.fill_after_menu = false;
+                        this.queue_fill();
+                    });
+                }
+                menu.open(BoxPointer.PopupAnimation.FULL);
+            } else {
+                if (this.editing) this.toggle_hidden(app);
+                else this.launch(app);
+            }
         });
+        drag_app(this.ext, button, app, false);
         return button;
     }
 
@@ -500,6 +566,9 @@ export class Menu {
     }
 
     private destroy() {
+        if (this.fill_id) later_remove(this.fill_id);
+        this.fill_id = 0;
+        this.fill_after_menu = false;
         this.search?.cancel();
         this.search = null;
         global.window_group.remove_all_transitions();
@@ -511,6 +580,7 @@ export class Menu {
         this.sheet = null;
         this.entry = null;
         this.grid = null;
+        this.menus = null;
         this.results.clear();
         this.apps = [];
         this.shown = [];

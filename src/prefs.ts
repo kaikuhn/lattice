@@ -334,44 +334,26 @@ export default class LatticePreferences extends ExtensionPreferences {
         wsNumberIndicatorRow.connect('notify::active', updateWsIndicatorSensitivity);
         updateWsIndicatorSensitivity();
 
-        // Panel Transparency Group
+        // Panel Group
         const panelGroup = new Adw.PreferencesGroup({
             title: _('Panel'),
         });
         appearancePage.add(panelGroup);
 
-        const panelTransRow = new Adw.SwitchRow({
-            title: _('Transparent Panel'),
-            subtitle: _('Remove the panel background color'),
+        const bottomPanelRow = new Adw.SwitchRow({
+            title: _('Lattice Panel at the Bottom'),
+            subtitle: _('Replace GNOME\'s top bar with a panel at the bottom: menu button, favorite and running apps, tray icons, system menu and clock'),
         });
-        panelGroup.add(panelTransRow);
-        settings.bind('panel-transparency', panelTransRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
+        panelGroup.add(bottomPanelRow);
+        settings.bind('bottom-panel', bottomPanelRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
 
-        const panelOpacityRow = new Adw.SpinRow({
-            title: _('Panel Opacity (%)'),
-            subtitle: _('0 = fully transparent, 100 = fully opaque'),
-            adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 5 }),
+        const menuButtonRow = new Adw.SwitchRow({
+            title: _('Menu Button'),
+            subtitle: _('Show a button for the menu page at the start of the bottom panel'),
         });
-        panelGroup.add(panelOpacityRow);
-        settings.bind('panel-transparency-opacity', panelOpacityRow as any, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-        const panelTopGapRow = new Adw.SpinRow({
-            title: _('Top Smart Gap'),
-            subtitle: _('Gap between the transparent panel and window top edge (replaces top outer gap when panel is fully transparent)'),
-            adjustment: new Gtk.Adjustment({ lower: 0, upper: 100, step_increment: 1 }),
-        });
-        panelGroup.add(panelTopGapRow);
-        settings.bind('panel-top-gap', panelTopGapRow as any, 'value', Gio.SettingsBindFlags.DEFAULT);
-
-        /** Show/hide the Top Smart Gap row based on panel transparency state */
-        const updatePanelTopGapVisibility = () => {
-            const fullyTransparent = panelTransRow.active && panelOpacityRow.value === 0;
-            panelTopGapRow.visible = fullyTransparent;
-        };
-        panelTransRow.connect('notify::active', updatePanelTopGapVisibility);
-        panelOpacityRow.connect('notify::value', updatePanelTopGapVisibility);
-        // Set initial state
-        updatePanelTopGapVisibility();
+        panelGroup.add(menuButtonRow);
+        settings.bind('bottom-panel-menu-button', menuButtonRow as any, 'active', Gio.SettingsBindFlags.DEFAULT);
+        settings.bind('bottom-panel', menuButtonRow as any, 'sensitive', Gio.SettingsBindFlags.GET);
 
         // Panel Indicator Group
         const panelIndicatorGroup = new Adw.PreferencesGroup({

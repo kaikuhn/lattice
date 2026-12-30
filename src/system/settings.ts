@@ -124,13 +124,12 @@ const WINDOW_ANIMATION_DURATION = 'window-animation-duration';
 
 const THEME_CONSISTENCY_STYLE = 'theme-consistency-style';
 const WORKSPACE_SIDEBAR = 'workspace-sidebar';
+const BOTTOM_PANEL = 'bottom-panel';
+const BOTTOM_PANEL_MENU_BUTTON = 'bottom-panel-menu-button';
 const MINIATURE_RIGHT_CLICK_CLOSE = 'miniature-right-click-close';
 const MENU_HIDDEN_APPS = 'menu-hidden-apps';
 const SHOW_MINIMIZE_MAXIMIZE_BUTTONS = 'show-minimize-maximize-buttons';
 const SHOW_CLOSE_BUTTON = 'show-close-button';
-const PANEL_TRANSPARENCY = 'panel-transparency';
-const PANEL_TRANSPARENCY_OPACITY = 'panel-transparency-opacity';
-const PANEL_TOP_GAP = 'panel-top-gap';
 
 
 
@@ -415,6 +414,14 @@ export class ExtensionSettings {
         return this.ext.get_boolean(WORKSPACE_SIDEBAR);
     }
 
+    bottom_panel(): boolean {
+        return this.ext.get_boolean(BOTTOM_PANEL);
+    }
+
+    bottom_panel_menu_button(): boolean {
+        return this.ext.get_boolean(BOTTOM_PANEL_MENU_BUTTON);
+    }
+
     miniature_right_click_close(): boolean {
         return this.ext.get_boolean(MINIATURE_RIGHT_CLICK_CLOSE);
     }
@@ -436,18 +443,6 @@ export class ExtensionSettings {
     }
 
 
-
-    panel_transparency(): boolean {
-        return this.ext.get_boolean(PANEL_TRANSPARENCY);
-    }
-
-    panel_transparency_opacity(): number {
-        return this.ext.get_uint(PANEL_TRANSPARENCY_OPACITY);
-    }
-
-    panel_top_gap(): number {
-        return this.ext.get_uint(PANEL_TOP_GAP);
-    }
 
 
 
@@ -627,17 +622,6 @@ export class ExtensionSettings {
         this.ext.set_string(THEME_CONSISTENCY_STYLE, style);
     }
 
-    set_panel_transparency(v: boolean) {
-        this.ext.set_boolean(PANEL_TRANSPARENCY, v);
-    }
-
-    set_panel_transparency_opacity(v: number) {
-        this.ext.set_uint(PANEL_TRANSPARENCY_OPACITY, v);
-    }
-
-    set_panel_top_gap(v: number) {
-        this.ext.set_uint(PANEL_TOP_GAP, v);
-    }
 
 
 

@@ -52,8 +52,8 @@ import type { AnimationStyle } from './ui/workspace_animation.js';
 import { WindowAnimationManager } from './ui/window_animation.js';
 import type { WindowAnimationStyle } from './ui/window_animation.js';
 import { ThemeConsistencyManager } from './ui/theme_consistency/index.js';
-import { PanelTransparencyManager } from './ui/panel_transparency.js';
 import { WorkspaceView } from './ui/workspace_view.js';
+import { BottomPanel } from './ui/bottom_panel.js';
 import { Menu } from './ui/menu.js';
 import { applyThemeConsistency, restoreGtkDefaults } from './ui/theme_consistency/apply.js';
 
@@ -106,6 +106,7 @@ const {
 
 import { PACKAGE_VERSION } from 'resource:///org/gnome/shell/misc/config.js';
 import * as WorkspaceAnimation from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Tags from './utils/tags.js';
 import { get_current_path } from './utils/paths.js';
 
@@ -180,13 +181,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     gap_outer_prev: number = 0; // Previously-set value of the outer gap
 
-    /**
-     * Effective top-side outer gap. When the panel is fully transparent
-     * (panel-transparency enabled AND opacity == 0) this equals the
-     * panel-top-gap setting; otherwise it equals gap_outer.
-     */
-    gap_top: number = 0;
-
     grab_op: GrabOp.GrabOp | null = null; // Information about a current possible grab operation
 
     ignore_display_update: boolean = false; // A display config update is triggered on a workspace addition
@@ -238,10 +232,8 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     theme_consistency_handler: ThemeConsistencyManager | null = null; // Manages theme consistency (session injection)
 
-    panel_transparency_handler: PanelTransparencyManager | null = null; // Manages panel transparency CSS injection
-
-
     workspace_view: WorkspaceView | null = null; // Lattice's own workspace miniatures
+    bottom_panel: BottomPanel | null = null; // Lattice's panel, in place of GNOME's top bar if turned on
 
     menu: Menu | null = null; // Lattice's menu page, replacing GNOME's overview
 
@@ -359,32 +351,15 @@ export class Ext extends Ecs.System<ExtEvent> {
         });
         this._settings_signal_ids.push([this.settings.ext, id_ws_sidebar]);
 
+        const id_bottom_panel = this.settings.ext.connect('changed::bottom-panel', () => {
+            this.bottom_panel?.set_enabled(this.settings.bottom_panel());
+        });
+        this._settings_signal_ids.push([this.settings.ext, id_bottom_panel]);
+
         const id_theme_style = this.settings.ext.connect('changed::theme-consistency-style', () => {
             this.toggle_theme_consistency(this.settings.theme_consistency_style());
         });
         this._settings_signal_ids.push([this.settings.ext, id_theme_style]);
-
-        // Panel transparency settings signals
-        const id_panel_trans = this.settings.ext.connect('changed::panel-transparency', () => {
-            this.toggle_panel_transparency(this.settings.panel_transparency());
-            // Recompute top gap when transparency is toggled on/off
-            this.gaps.on_gap_top();
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_panel_trans]);
-
-        const id_panel_opacity = this.settings.ext.connect('changed::panel-transparency-opacity', () => {
-            this.panel_transparency_handler?.updateOpacity(
-                this.settings.panel_transparency_opacity()
-            );
-            // Recompute top gap — opacity=0 enables the smart top gap
-            this.gaps.on_gap_top();
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_panel_opacity]);
-
-        const id_panel_top_gap = this.settings.ext.connect('changed::panel-top-gap', () => {
-            this.gaps.on_gap_top();
-        });
-        this._settings_signal_ids.push([this.settings.ext, id_panel_top_gap]);
 
         const id_ws_num = this.settings.ext.connect('changed::workspace-number-indicator', () => {
             _toggle_workspace_number_indicator(this.settings.workspace_number_indicator());
@@ -452,13 +427,15 @@ export class Ext extends Ecs.System<ExtEvent> {
         );
         this.window_animation_handler.enable();
         this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
-        this.toggle_panel_transparency(this.settings.panel_transparency(), false);
 
         this.workspace_view = new WorkspaceView(this);
         this.workspace_view.enable();
 
         this.menu = new Menu(this);
         this.menu.enable();
+
+        this.bottom_panel = new BottomPanel(this);
+        this.bottom_panel.enable();
 
         this.window_buttons_manager = new WindowButtonsManager(this.settings);
         this.window_buttons_manager.enable();
@@ -608,11 +585,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler = null;
         }
 
-        if (this.panel_transparency_handler) {
-            this.panel_transparency_handler.disable();
-            this.panel_transparency_handler = null;
-        }
-
         this.exceptions.cancel_pick();
         if (this.workspace_view) {
             this.workspace_view.disable();
@@ -621,6 +593,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.menu) {
             this.menu.disable();
             this.menu = null;
+        }
+        if (this.bottom_panel) {
+            this.bottom_panel.disable();
+            this.bottom_panel = null;
         }
 
         if (this.window_buttons_manager) {
@@ -1081,6 +1057,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.inject_getter((WorkspaceAnimation as any).MonitorGroup.prototype, 'baseDistance', function (this: any) {
             return wom.layout_rows === -1 ? this._monitor.height : this._monitor.width;
         });
+
+        // No "Pinned to Dash" notification, from the app menus or a drop on the taskbar:
+        // the taskbar shows the change already, and GNOME's dash is gone with its overview.
+        this.inject(AppFavorites.getAppFavorites(), '_showNotification', () => {});
     }
 
     injections_remove() {
@@ -1098,9 +1078,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         this.column_size = this.settings.column_size() * this.dpi;
         this.row_size = this.settings.row_size() * this.dpi;
-
-        // Recompute the effective top gap after loading all gap settings
-        this.gaps.compute_gap_top();
     }
 
     monitor_work_area(monitor: number): Rectangle {
@@ -1673,6 +1650,9 @@ export class Ext extends Ecs.System<ExtEvent> {
                 case 'hint-color-rgba':
                 case 'active-hint-overlay-color-rgba':
                 case 'active-hint-border-radius':
+                    this.bottom_panel?.restyle();
+                    this.borders.show_border_on_focused();
+                    break;
                 case 'active-hint-border-width':
                 case 'active-hint-overlay-all-windows':
                     this.borders.show_border_on_focused();
@@ -1682,6 +1662,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     break;
                 case 'gap-outer':
                     this.gaps.on_gap_outer();
+                    this.bottom_panel?.place();
                     break;
                 case 'show-title':
                     this.on_show_window_titles();
@@ -2028,10 +2009,6 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.theme_consistency_handler.disable();
             this.theme_consistency_handler = null;
         }
-        if (this.panel_transparency_handler) {
-            this.panel_transparency_handler.disable();
-            this.panel_transparency_handler = null;
-        }
         if (this.window_buttons_manager) {
             this.window_buttons_manager.disable();
             this.window_buttons_manager = null;
@@ -2044,6 +2021,10 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.menu) {
             this.menu.disable();
             this.menu = null;
+        }
+        if (this.bottom_panel) {
+            this.bottom_panel.disable();
+            this.bottom_panel = null;
         }
 
         // 9. Final UI cleanup
@@ -2105,6 +2086,10 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.menu = new Menu(this);
             this.menu.enable();
         }
+        if (!this.bottom_panel) {
+            this.bottom_panel = new BottomPanel(this);
+            this.bottom_panel.enable();
+        }
 
         // 4. Restore auto-tiling if user had it enabled
         if (this.settings.tile_by_default()) {
@@ -2119,11 +2104,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         // 5. Restore theme consistency if user had it enabled
         if (this.settings.theme_consistency_style() !== 'default') {
             this.toggle_theme_consistency(this.settings.theme_consistency_style(), false);
-        }
-
-        // 7b. Restore panel transparency if user had it enabled
-        if (this.settings.panel_transparency()) {
-            this.toggle_panel_transparency(true, false);
         }
 
         // 7. Update panel icon to on/off based on auto_tiler state
@@ -2250,24 +2230,6 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         if (save) {
             this.settings.set_theme_consistency_style(style);
-        }
-    }
-
-    toggle_panel_transparency(enabled: boolean, save: boolean = true): void {
-        if (enabled) {
-            if (!this.panel_transparency_handler) {
-                this.panel_transparency_handler = new PanelTransparencyManager(
-                    this.settings.panel_transparency_opacity(),
-                );
-            }
-            this.panel_transparency_handler.enable();
-        } else {
-            this.panel_transparency_handler?.disable();
-            this.panel_transparency_handler = null;
-        }
-
-        if (save) {
-            this.settings.set_panel_transparency(enabled);
         }
     }
 

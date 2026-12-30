@@ -217,9 +217,9 @@ export class Drag {
                     if (windowless) {
                         [area, monitor_attachment] = [this.ext.monitor_work_area(monitor), true];
                         area.x += this.ext.gap_outer;
-                        area.y += this.ext.gap_top;
+                        area.y += this.ext.gap_outer;
                         area.width -= this.ext.gap_outer * 2;
-                        area.height -= this.ext.gap_outer + this.ext.gap_top;
+                        area.height -= this.ext.gap_outer * 2;
                     } else if (attach_to) {
                         is_sibling = Boolean(this.ext.auto_tiler.windows_are_siblings(entity, attach_to.entity));
 

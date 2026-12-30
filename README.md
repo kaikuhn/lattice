@@ -62,6 +62,13 @@ A column of live workspace miniatures that shows only the area available for til
 - Drag a window to another miniature to move it there, or between two miniatures to put it on a new workspace.
 - Drag a window to the trash zone at the bottom, or right-click it, to close it. Ctrl+click selects several windows; Delete or Backspace closes them.
 
+### Bottom Panel
+
+A panel at the bottom of the screen replaces GNOME's top bar; turn it off in the Panel section of the preferences to keep GNOME's top bar. It sits in a box like a tiled window, and tiled windows leave room for it. Its colours follow the GNOME theme.
+
+- On the left: a button that opens the menu page (optional), then the taskbar with GNOME's favorite apps followed by the other running apps of all workspaces. Click an app to start it or bring it up; click it again to minimize it or cycle through its windows. Middle-click opens a new window, right-click shows GNOME's app menu (pin, new window, quit). Drag an app from the menu page onto the taskbar to pin it, drag pinned apps to reorder them, and drag one back onto the menu page to unpin it. Pinned apps are left out of the menu page's app grid, as in GNOME.
+- On the right: the items of GNOME's top bar, such as Quick Settings, the clock and the icons other extensions put there. For tray icons of apps, install the [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) extension.
+
 ### Aura Focus Border
 
 A smooth animated border highlights your currently focused window. It picks up your GNOME system accent color automatically (Blue, Teal, Green, Red, Purple, etc.), or you can set a custom color. Features include:
@@ -83,13 +90,6 @@ An optional, highly interactive workspace switcher that replaces the default GNO
 - Dynamic active styling: the button for the active workspace uses a subtle border ring and text matching your GNOME accent color.
 - Menu toggle: a pill-shaped button with a custom symbolic icon to open or close Lattice's menu page.
 - Easy customization: enable or disable it via the Workspace Number Indicator setting under the "Workspace Overview" section in the preferences window.
-
-### Transparent Panel
-
-Make the GNOME top panel transparent. Options include:
-
-- Opacity control, from fully transparent (0%) to fully opaque (100%)
-- A blur-style backdrop that adds a subtle dark gradient behind the panel so text stays readable even on bright wallpapers
 
 ### Theme Consistency
 
@@ -163,10 +163,6 @@ Floating (untiled) windows snap to an invisible grid while you drag or resize th
 ### Show Window Titles
 
 Independently show or hide title bars on tiled windows, separate from the minimize/maximize/close button toggles.
-
-### Top Smart Gap
-
-When the panel is set to fully transparent (0% opacity), an extra configurable gap appears between the panel and the topmost window edge, replacing the normal top outer gap in that state.
 
 ### Debug Mode
 

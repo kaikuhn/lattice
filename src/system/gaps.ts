@@ -2,7 +2,7 @@
  * Applies the inner and outer gap settings.
  *
  * The settings store gaps in steps of 4 logical pixels; the values on `Ext`
- * (`gap_inner`, `gap_outer`, `gap_top`) are in physical pixels.
+ * (`gap_inner`, `gap_outer`) are in physical pixels.
  */
 
 import type { Ext } from '../extension.js';
@@ -50,43 +50,7 @@ export class Gaps {
 
         if (diff != 0) {
             this.set_gap_outer(current);
-            this.compute_gap_top();
             this.update_outer_gap(diff);
-        }
-    }
-
-    /** Recompute gap_top based on panel transparency state */
-    compute_gap_top() {
-        const is_fully_transparent = this.ext.settings.panel_transparency()
-            && this.ext.settings.panel_transparency_opacity() === 0;
-        if (is_fully_transparent) {
-            this.ext.gap_top = this.ext.settings.panel_top_gap() * 4 * this.ext.dpi;
-        } else {
-            this.ext.gap_top = this.ext.gap_outer;
-        }
-    }
-
-    /** Called when panel-top-gap setting changes */
-    on_gap_top() {
-        const was = this.ext.gap_top;
-        this.compute_gap_top();
-        const diff_top = (this.ext.gap_top - was) / 4 / this.ext.dpi;
-        if (diff_top !== 0) {
-            this.update_top_gap(diff_top);
-        }
-    }
-
-    /** Re-tile all toplevel forks to apply a changed top-side gap */
-    update_top_gap(_diff: number) {
-        if (this.ext.auto_tiler) {
-            for (const [entity] of this.ext.auto_tiler.forest.toplevel.values()) {
-                const fork = this.ext.auto_tiler.forest.forks.get(entity);
-                if (fork) {
-                    this.ext.auto_tiler.update_toplevel(
-                        this.ext, fork, fork.monitor, this.ext.settings.smart_gaps()
-                    );
-                }
-            }
         }
     }
 
@@ -134,7 +98,5 @@ export class Gaps {
     set_gap_outer(gap: number) {
         this.ext.gap_outer_prev = this.ext.gap_outer;
         this.ext.gap_outer = gap * 4 * this.ext.dpi;
-        // Keep gap_top in sync whenever gap_outer changes
-        this.compute_gap_top();
     }
 }

@@ -72,9 +72,9 @@ export function reconstruct_workspace(
     const root_area = ext.monitor_work_area(monitor);
     if (!ext.settings.smart_gaps()) {
         root_area.x += ext.gap_outer;
-        root_area.y += ext.gap_top;
+        root_area.y += ext.gap_outer;
         root_area.width -= ext.gap_outer * 2;
-        root_area.height -= ext.gap_outer + ext.gap_top;
+        root_area.height -= ext.gap_outer * 2;
     }
 
     const root_node = subtree(ext, tiler, monitor, workspace, windows, root_area);
