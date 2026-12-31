@@ -392,7 +392,7 @@ export class Workspaces {
                 move_to_neighbor(neighbor);
             } else if (direction === Meta.MotionDirection.DOWN && !last_window()) {
                 if (this.ext.settings.dynamic_workspaces()) {
-                    neighbor = wom.append_new_workspace(false, Clutter.get_current_event_time());
+                    neighbor = this.append_workspace();
                 } else {
                     return;
                 }
@@ -436,11 +436,23 @@ export class Workspaces {
      * windows stay on their workspaces; only the indexes in the trees shift.
      */
     insert_workspace(index: number) {
-        const ws = wom.append_new_workspace(false, Clutter.get_current_event_time());
+        const ws = this.append_workspace();
         this.inserting = true;
         wom.reorder_workspace(ws, index);
         this.inserting = false;
         this.on_workspace_modify((current) => current >= index, (current) => current + 1);
+    }
+
+    /**
+     * Appends a workspace that already leaves room for the struts, e.g. of the
+     * permanent miniature column, so a window tiled on it right away fits.
+     */
+    private append_workspace(): Meta.Workspace {
+        const ws = wom.append_new_workspace(false, Clutter.get_current_event_time());
+        // GNOME gives a new workspace the struts only before the next frame, and the
+        // work area change that follows is ignored (ignore_display_update).
+        (Main.layoutManager as any)._updateRegions();
+        return ws;
     }
 
     /**
