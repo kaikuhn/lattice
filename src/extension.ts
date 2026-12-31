@@ -1541,7 +1541,11 @@ export class Ext extends Ecs.System<ExtEvent> {
             // checks for empty workspaces before the next frame. Leaving first lets it
             // remove the emptied one instead of the trailing one. Not in window_signals:
             // without a close animation, on_destroy disconnects those before 'unmanaged'.
-            (window as any).connectObject('unmanaged', () => this.workspaces.leave_if_empty(window.get_window_type()), this);
+            // Disconnected right away, as the signal tracker would keep the window alive.
+            (window as any).connectObject('unmanaged', () => {
+                (window as any).disconnectObject(this);
+                this.workspaces.leave_if_empty(window.get_window_type());
+            }, this);
 
             if (win.is_tilable(this)) {
                 this.connect_window(win);
