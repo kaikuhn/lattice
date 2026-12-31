@@ -113,6 +113,7 @@ export class Workspaces {
      * GNOME's dynamic workspaces never remove the active workspace, so an emptied
      * one would linger until the user leaves it. Switch to the left neighbour
      * (the right one on the first workspace); the switch makes GNOME remove it.
+     * On the trailing empty workspace, an emptied one right above is removed instead.
      */
     leave_if_empty(closed_type: Meta.WindowType) {
         if (!this.ext.settings.dynamic_workspaces()) return;
@@ -125,10 +126,18 @@ export class Workspaces {
         // GNOME keeps at least two workspaces, the last one being the trailing empty one.
         const n = wom.get_n_workspaces();
         const index = wom.get_active_workspace_index();
-        if (n <= 2 || index === n - 1) return;
+        if (n <= 2) return;
 
-        const ws = wom.get_workspace_by_index(index);
-        if (ws.list_windows().some((w: Meta.Window) => !w.is_on_all_workspaces())) return;
+        const empty = (i: number) => !wom.get_workspace_by_index(i).list_windows()
+            .some((w: Meta.Window) => !w.is_on_all_workspaces());
+        if (!empty(index)) return;
+
+        if (index === n - 1) {
+            // GNOME keeps the active workspace and the first empty one after the last
+            // occupied one, so an emptied workspace right above would stay as well.
+            if (empty(index - 1)) wom.remove_workspace(wom.get_workspace_by_index(index - 1), (global as any).get_current_time());
+            return;
+        }
 
         wom.get_workspace_by_index(index > 0 ? index - 1 : index + 1)
             .activate((global as any).get_current_time());

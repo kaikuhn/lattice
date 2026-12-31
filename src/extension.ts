@@ -511,6 +511,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 if (sig) win.meta.disconnect(sig);
             }
         }
+        (win.meta as any).disconnectObject(this);
 
         const size_sigs = this.size_signals.get(entity);
         if (size_sigs) {
@@ -1160,8 +1161,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.movements.remove(win);
         this.windows.remove(win);
         this.delete_entity(win);
-
-        this.workspaces.leave_if_empty(window.meta.get_window_type());
     }
 
     /** Triggered when a window has been focused */
@@ -1537,6 +1536,16 @@ export class Ext extends Ecs.System<ExtEvent> {
 
                 return false;
             });
+
+            // Not on the actor's destroy: that comes after the close animation, and GNOME
+            // checks for empty workspaces before the next frame. Leaving first lets it
+            // remove the emptied one instead of the trailing one. Not in window_signals:
+            // without a close animation, on_destroy disconnects those before 'unmanaged'.
+            // Disconnected right away, as the signal tracker would keep the window alive.
+            (window as any).connectObject('unmanaged', () => {
+                (window as any).disconnectObject(this);
+                this.workspaces.leave_if_empty(window.get_window_type());
+            }, this);
 
             if (win.is_tilable(this)) {
                 this.connect_window(win);

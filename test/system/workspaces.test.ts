@@ -5,16 +5,27 @@ import Meta from 'gi://Meta';
 // workspaces.ts imports the panel indicator from extension.ts, which would load the whole extension.
 vi.mock('../../src/extension.js', () => ({ indicator: null }));
 
-// The directions move_workspace() compares; the stub would return a new object on every access.
+// The enum values the tests compare; the stub would return a new object on every access.
 vi.mock('gi://Meta', async (original) => {
-    const directions: Record<PropertyKey, unknown> = { DisplayDirection: { UP: 0, DOWN: 1 }, MotionDirection: { UP: -1, DOWN: -2 } };
+    const directions: Record<PropertyKey, unknown> = {
+        DisplayDirection: { UP: 0, DOWN: 1 },
+        MotionDirection: { UP: -1, DOWN: -2 },
+        WindowType: { NORMAL: 0, DIALOG: 1, MODAL_DIALOG: 2, SPLASHSCREEN: 3 },
+    };
     const stub = ((await original()) as any).default;
     return { default: new Proxy(stub, { get: (t, p) => directions[p] ?? Reflect.get(t, p) }) };
 });
 
 // Mutter's workspace list, read by workspaces.ts when it is loaded.
 const wom = vi.hoisted(() => {
-    const wom = { list: [] as any[], get_n_workspaces: () => wom.list.length, get_workspace_by_index: (i: number) => wom.list[i] };
+    const wom = {
+        list: [] as any[],
+        active: 0,
+        get_n_workspaces: () => wom.list.length,
+        get_workspace_by_index: (i: number) => wom.list[i],
+        get_active_workspace_index: () => wom.active,
+        remove_workspace: (ws: any) => { wom.list = wom.list.filter((w) => w !== ws); },
+    };
     const stub = (globalThis as any).global;
     (globalThis as any).global = new Proxy(stub, { get: (t, p) => (p === 'workspace_manager' ? wom : Reflect.get(t, p)) });
     return wom;
@@ -124,5 +135,52 @@ describe('Workspaces.move_workspace', () => {
         wom.list = [a, b, empty];
 
         expect(move(b, Meta.DisplayDirection.DOWN)).toBe(b);
+    });
+});
+
+describe('Workspaces.leave_if_empty', () => {
+    // A stand-in for Meta.Workspace with `n` windows; activating it makes it the active one.
+    function workspace_with(n: number): any {
+        const ws = {
+            list_windows: () => Array.from({ length: n }, () => ({ is_on_all_workspaces: () => false })),
+            activate: () => { wom.active = wom.list.indexOf(ws); },
+        };
+        return ws;
+    }
+
+    function leave() {
+        new Workspaces({ settings: { dynamic_workspaces: () => true } } as any).leave_if_empty(Meta.WindowType.NORMAL);
+    }
+
+    it('removes an emptied workspace right above the active trailing one', () => {
+        const [a, emptied, trailing] = [workspace_with(1), workspace_with(0), workspace_with(0)];
+        wom.list = [a, emptied, trailing];
+        wom.active = 2;
+
+        leave();
+
+        expect(wom.list).toEqual([a, trailing]);
+    });
+
+    it('stays on the trailing workspace when the one above is occupied', () => {
+        const [a, b, trailing] = [workspace_with(1), workspace_with(1), workspace_with(0)];
+        wom.list = [a, b, trailing];
+        wom.active = 2;
+
+        leave();
+
+        expect(wom.list).toEqual([a, b, trailing]);
+        expect(wom.active).toBe(2);
+    });
+
+    it('switches to the left neighbour when the active workspace was emptied', () => {
+        const [a, emptied, trailing] = [workspace_with(1), workspace_with(0), workspace_with(0)];
+        wom.list = [a, emptied, trailing];
+        wom.active = 1;
+
+        leave();
+
+        expect(wom.active).toBe(0);
+        expect(wom.list.length).toBe(3);
     });
 });
