@@ -20,8 +20,9 @@ export enum PresetType {
 }
 
 /** The tiled windows a preset would rearrange: those on `workspace` and `monitor`. */
-export function preset_windows(ext: Ext, workspace: number, monitor: number): ShellWindow[] {
+export function preset_windows(ext: Ext, workspace: WorkspaceID, monitor: number): ShellWindow[] {
     if (!ext.auto_tiler) return [];
+    if (ext.should_ignore_workspace(monitor)) workspace = null;
     const attached = ext.auto_tiler.attached;
     return Array.from(ext.windows.values()).filter(
         w => w.known_workspace === workspace && w.meta.get_monitor() === monitor && attached.contains(w.entity)
@@ -35,8 +36,9 @@ export function preset_windows(ext: Ext, workspace: number, monitor: number): Sh
  * position, detached, and re-attached in the new shape. Does nothing with
  * fewer than two tiled windows.
  */
-export function apply_preset(ext: Ext, preset: PresetType, workspace: number, monitor: number) {
+export function apply_preset(ext: Ext, preset: PresetType, workspace: WorkspaceID, monitor: number) {
     if (!ext.auto_tiler) return;
+    if (ext.should_ignore_workspace(monitor)) workspace = null;
 
     const ws_windows = preset_windows(ext, workspace, monitor);
 
@@ -128,7 +130,7 @@ export function build_topology(
     preset: PresetType,
     entities: Array<Entity>,
     area: Rectangle,
-    workspace: number,
+    workspace: WorkspaceID,
     monitor: number
 ): [Entity, Fork] {
     if (entities.length === 2) {

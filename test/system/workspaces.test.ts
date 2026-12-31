@@ -1,74 +1,67 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Workspaces } from '../../src/system/workspaces.js';
 import type { Entity } from '../../src/core/ecs.js';
 
 // workspaces.ts imports the panel indicator from extension.ts, which would load the whole extension.
 vi.mock('../../src/extension.js', () => ({ indicator: null }));
 
-// A window on workspace `ws`; moving it to another workspace updates `ws`, like Mutter.
-function fake_window(ws: number) {
-    const window = {
-        ws,
-        known_workspace: ws,
-        actor_exists: () => true,
-        workspace_id: () => window.ws,
-        meta: {
-            is_on_all_workspaces: () => false,
-            change_workspace_by_index: (index: number) => { window.ws = index; },
-        },
-    };
-    return window;
+// Mutter's workspace list, read by workspaces.ts when it is loaded.
+const wom = vi.hoisted(() => {
+    const wom = { list: [] as any[], get_n_workspaces: () => wom.list.length, get_workspace_by_index: (i: number) => wom.list[i] };
+    const stub = (globalThis as any).global;
+    (globalThis as any).global = new Proxy(stub, { get: (t, p) => (p === 'workspace_manager' ? wom : Reflect.get(t, p)) });
+    return wom;
+});
+
+const { Workspaces } = await import('../../src/system/workspaces.js');
+
+// A stand-in for Meta.Workspace whose index is its position in Mutter's list.
+function workspace(): any {
+    const ws = { index: () => wom.list.indexOf(ws) };
+    return ws;
 }
 
-// Only the fields on_workspace_modify() reads. `tiled` windows are in the trees and
-// moved by renumber_workspaces(); the others are untiled, e.g. floating.
-function fake_ext(windows: Map<Entity, ReturnType<typeof fake_window>>, tiled: Entity[]): any {
+// Only the fields the workspace handlers read; `saved` receives the persisted JSON.
+function fake_ext(saved: string[]): any {
     return {
-        windows: {
-            get: (e: Entity) => windows.get(e),
-            iter: () => windows.entries(),
-            values: () => windows.values(),
-        },
-        monitors: { get: () => undefined },
-        size_signals_block: () => {},
-        size_signals_unblock: () => {},
-        should_ignore_workspace: () => false,
-        auto_tiler: {
-            attached: { contains: (e: Entity) => tiled.includes(e) },
-            detach_window: () => {},
-            forest: {
-                renumber_workspaces: (
-                    condition: (ws: number) => boolean,
-                    modify: (ws: number) => number,
-                    _skip: unknown,
-                    on_window: (e: Entity, ws: number) => void,
-                ) => {
-                    for (const e of tiled) {
-                        const ws = windows.get(e)!.ws;
-                        if (condition(ws)) on_window(e, modify(ws));
-                    }
-                },
-            },
-        },
+        workspace_active: new Map<any, Entity | null>(),
+        windows: { iter: () => [][Symbol.iterator](), values: () => [] },
+        delete_entity: () => {},
+        auto_tiler: null,
+        settings: { set_disabled_workspaces_raw: (json: string) => saved.push(json) },
     };
 }
 
-describe('Workspaces.on_workspace_modify', () => {
-    it('moves tiled and floating windows once when a workspace is inserted', () => {
-        const tiled: Entity = [1, 0];
-        const floating: Entity = [2, 0];
-        const before: Entity = [3, 0];
-        const windows = new Map([
-            [tiled, fake_window(1)],
-            [floating, fake_window(2)],
-            [before, fake_window(0)],
-        ]);
-        const workspaces = new Workspaces(fake_ext(windows, [tiled]));
+describe('Workspaces', () => {
+    it('saves the new indexes of workspaces with tiling off after a reorder', () => {
+        const [a, b, c] = [workspace(), workspace(), workspace()];
+        wom.list = [a, b, c];
+        const saved: string[] = [];
+        const workspaces = new Workspaces(fake_ext(saved));
+        workspaces.disabled_workspaces = new Set([b]);
 
-        workspaces.on_workspace_modify((ws) => ws >= 1, (ws) => ws + 1, true);
+        // A workspace inserted at 0.
+        const inserted = workspace();
+        wom.list = [inserted, a, b, c];
+        workspaces._on_workspaces_reordered();
 
-        expect(windows.get(tiled)!.ws).toBe(2);
-        expect(windows.get(floating)!.ws).toBe(3);
-        expect(windows.get(before)!.ws).toBe(0);
+        expect(saved.at(-1)).toBe('[2]');
+    });
+
+    it('forgets a removed workspace and saves the shifted indexes', () => {
+        const [a, b, c] = [workspace(), workspace(), workspace()];
+        wom.list = [a, b, c];
+        const saved: string[] = [];
+        const ext = fake_ext(saved);
+        const workspaces = new Workspaces(ext);
+        workspaces.disabled_workspaces = new Set([a, c]);
+        ext.workspace_active.set(a, [1, 0]);
+        ext.workspace_active.set(c, [2, 0]);
+
+        wom.list = [b, c];
+        workspaces.on_workspace_removed();
+
+        expect([...workspaces.disabled_workspaces]).toEqual([c]);
+        expect([...ext.workspace_active.keys()]).toEqual([c]);
+        expect(saved.at(-1)).toBe('[1]');
     });
 });

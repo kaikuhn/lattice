@@ -25,7 +25,7 @@ export function reconstruct_workspace(
     tiler: AutoTiler,
     ext: Ext,
     monitor: number,
-    workspace: number,
+    workspace: WorkspaceID,
     windows: ShellWindow[],
 ) {
     if (windows.length === 0) return;
@@ -112,7 +112,7 @@ function subtree(
     ext: Ext,
     tiler: AutoTiler,
     monitor: number,
-    workspace: number,
+    workspace: WorkspaceID,
     windows: ShellWindow[],
     area: Rectangle,
 ): node.Node | null {

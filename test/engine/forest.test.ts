@@ -19,7 +19,9 @@ function fake_ext(gap = 0): any {
 }
 
 const MONITOR = 0;
-const WORKSPACE = 0;
+// Stand-ins for Meta.Workspace objects: trees are keyed by the workspace itself.
+const WORKSPACE: any = {};
+const OTHER_WORKSPACE: any = {};
 
 describe('Forest', () => {
     let forest: Forest;
@@ -67,7 +69,7 @@ describe('Forest', () => {
         toplevel(A, [0, 0, 1000, 500]);
 
         expect(forest.find_toplevel([MONITOR, WORKSPACE])).toEqual(attached.get(A));
-        expect(forest.find_toplevel([MONITOR, WORKSPACE + 1])).toBeNull();
+        expect(forest.find_toplevel([MONITOR, OTHER_WORKSPACE])).toBeNull();
     });
 
     it('a second window splits a wide area side by side', () => {
@@ -138,99 +140,6 @@ describe('Forest', () => {
     });
 });
 
-describe('Forest.renumber_workspaces', () => {
-    let forest: Forest;
-    const ext = fake_ext();
-    const A: Entity = [100, 0], B: Entity = [101, 0], C: Entity = [102, 0], D: Entity = [103, 0];
-
-    // WS0: A | WS1: (B / F) | C | WS2: D, all on monitor 0, plus E on monitor 1.
-    const E: Entity = [104, 0], F: Entity = [105, 0];
-
-    beforeEach(() => {
-        forest = new Forest();
-        forest.create_toplevel(A, new Rectangle([0, 0, 1000, 500]), [0, 0]);
-        forest.create_toplevel(B, new Rectangle([0, 0, 1000, 500]), [0, 1]);
-        forest.attach_window(ext, B, C, { auto: 0 }, true);
-        forest.attach_window(ext, B, F, { auto: 0 }, true);
-        forest.create_toplevel(D, new Rectangle([0, 0, 1000, 500]), [0, 2]);
-        forest.create_toplevel(E, new Rectangle([1000, 0, 1000, 500]), [1, 0]);
-    });
-
-    function workspace_of(window: Entity): number | undefined {
-        for (const [entity, [, ws]] of forest.toplevel.values()) {
-            for (const node of forest.iter(entity)) {
-                if (node.is_window(window)) return ws;
-            }
-            if (forest.forks.get(entity)?.left.is_window(window)) return ws;
-        }
-        return undefined;
-    }
-
-    it('removing workspace 0 shifts every later tree down exactly once', () => {
-        forest.renumber_workspaces((ws) => ws > 0, (ws) => ws - 1, () => false, () => {});
-
-        expect(workspace_of(B)).toBe(0);
-        expect(workspace_of(C)).toBe(0);
-        expect(workspace_of(D)).toBe(1);
-        expect(workspace_of(A)).toBe(0);
-    });
-
-    it('inserting a workspace at 1 shifts trees from 1 on up by one', () => {
-        forest.renumber_workspaces((ws) => ws >= 1, (ws) => ws + 1, () => false, () => {});
-
-        expect(workspace_of(A)).toBe(0);
-        expect(workspace_of(B)).toBe(2);
-        expect(workspace_of(D)).toBe(3);
-        expect(forest.find_toplevel([0, 1])).toBeNull();
-    });
-
-    it('updates the workspace of nested forks too', () => {
-        const toplevel = forest.find_toplevel([0, 1])!;
-        const nested = [...forest.iter(toplevel)].filter((n) => n.inner.kind === 1);
-        expect(nested.length).toBeGreaterThan(0);
-
-        forest.renumber_workspaces((ws) => ws >= 1, (ws) => ws + 1, () => false, () => {});
-
-        expect(forest.forks.get(toplevel)!.workspace).toBe(2);
-        for (const node of nested) {
-            expect(forest.forks.get((node.inner as any).entity)!.workspace).toBe(2);
-        }
-    });
-
-    it('reports every window of a moved tree', () => {
-        const seen = new Map<Entity, number>();
-        forest.renumber_workspaces((ws) => ws >= 1, (ws) => ws + 1, () => false, (w, ws) => seen.set(w, ws));
-
-        expect(seen.get(B)).toBe(2);
-        expect(seen.get(C)).toBe(2);
-        expect(seen.get(F)).toBe(2);
-        expect(seen.get(D)).toBe(3);
-        expect(seen.has(A)).toBe(false);
-    });
-
-    it('skips trees on monitors that ignore workspaces', () => {
-        forest.renumber_workspaces((ws) => ws >= 0, (ws) => ws + 1, (monitor) => monitor === 1, () => {});
-
-        expect(workspace_of(E)).toBe(0);
-        expect(workspace_of(A)).toBe(1);
-    });
-
-    it('keeps the layout of a moved tree', () => {
-        const fork_of_b = forest.forks.get(forest.find_toplevel([0, 1])!)!;
-        const before = (forest.measure(ext, fork_of_b, fork_of_b.area), new Map(forest.requested));
-        forest.requested.clear();
-
-        forest.renumber_workspaces((ws) => ws >= 1, (ws) => ws + 1, () => false, () => {});
-
-        const moved = forest.forks.get(forest.find_toplevel([0, 2])!)!;
-        expect(moved).toBe(fork_of_b);
-        forest.measure(ext, moved, moved.area);
-        for (const [window, request] of before) {
-            expect(forest.requested.get(window)?.rect.array).toEqual(request.rect.array);
-        }
-    });
-});
-
 describe('Fork', () => {
     let forest: Forest;
 
@@ -239,7 +148,7 @@ describe('Fork', () => {
     });
 
     it('set_ratio keeps at least 10% for each side', () => {
-        const [, fork] = forest.create_toplevel([1, 0], new Rectangle([0, 0, 1000, 500]), [0, 0]);
+        const [, fork] = forest.create_toplevel([1, 0], new Rectangle([0, 0, 1000, 500]), [MONITOR, WORKSPACE]);
 
         fork.set_ratio(20);
         expect(fork.length_left).toBe(100);
@@ -254,7 +163,7 @@ describe('Fork', () => {
     it('toggling the orientation twice also swaps the branches', () => {
         const left: Entity = [1, 0];
         const right: Entity = [2, 0];
-        const [, fork] = forest.create_toplevel(left, new Rectangle([0, 0, 1000, 500]), [0, 0]);
+        const [, fork] = forest.create_toplevel(left, new Rectangle([0, 0, 1000, 500]), [MONITOR, WORKSPACE]);
         forest.attach_window(fake_ext(), left, right, { auto: 0 }, true);
 
         fork.toggle_orientation();

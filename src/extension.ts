@@ -84,7 +84,7 @@ interface LockState {
     forceTiled: number[];
     stacks: { ids: number[]; active: number }[];
     prevRects: Map<number, Rectangle>;
-    workspaceActive: [number, number][];
+    workspaceActive: [WorkspaceID, number][];
     wasAttachedTo: { id: number; anchor: number; side: boolean | null }[];
 }
 
@@ -197,13 +197,13 @@ export class Ext extends Ecs.System<ExtEvent> {
     private size_requests: Map<GObject.Object, SignalID> = new Map();
 
     /** Stores windows that were focused on a workspace */
-    workspace_active: Map<number, null | Entity> = new Map();
+    workspace_active: Map<WorkspaceID, null | Entity> = new Map();
 
     // Entity-component associations
 
     ids: Ecs.Storage<number> = this.register_storage(); // Store for stable sequences of each registered window
 
-    monitors: Ecs.Storage<[number, number]> = this.register_storage(); // Store for keeping track of which monitor + workspace a window is on
+    monitors: Ecs.Storage<[MonitorID, WorkspaceID]> = this.register_storage(); // Store for keeping track of which monitor + workspace a window is on
 
     movements: Ecs.Storage<Rect.Rectangle> = this.register_storage(); // Stores movements that have been queued
 
@@ -806,8 +806,8 @@ export class Ext extends Ecs.System<ExtEvent> {
         return this.tab_list(Meta.TabList.NORMAL_ALL, workspace);
     }
 
-    active_workspace(): number {
-        return wom.get_active_workspace_index();
+    active_workspace(): Meta.Workspace {
+        return wom.get_active_workspace();
     }
 
     /// Connects a callback signal to a GObject, and records the signal.
@@ -1024,18 +1024,10 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     injections_add() {
-        // Shell inserts a workspace by moving every later window one by one; renumber
-        // the trees so those moves are not treated as individual window moves.
-        const insert_workspace = (Main.wm as any).insertWorkspace;
+        // Shell inserts a workspace by moving every later window one by one; Lattice
+        // moves the new workspace into place instead, so the windows stay where they are.
         this.inject(Main.wm, 'insertWorkspace', (pos: number) => {
-            const n = wom.get_n_workspaces();
-            insert_workspace.call(Main.wm, pos);
-            if (wom.get_n_workspaces() > n) {
-                this.workspaces.on_workspace_modify(
-                    (current) => current >= pos,
-                    (current) => current + 1,
-                );
-            }
+            if (Meta.prefs_get_dynamic_workspaces()) this.workspaces.insert_workspace(pos);
         });
 
         // Lattice's menu replaces GNOME's overview. Every way into the overview (Super,
@@ -1228,7 +1220,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     `  monitor: ${win.meta.get_monitor()},\n` +
                     `  name: ${win.name(this)},\n` +
                     `  rect: ${win.rect().fmt()},\n` +
-                    `  workspace: ${win.workspace_id()},\n` +
+                    `  workspace: ${win.workspace_id().index()},\n` +
                     `  xid: ${win.xid()},\n` +
                     `  stack: ${win.stack},\n`;
 
@@ -1477,7 +1469,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     /** Handles the event of a window moving from one monitor to another. */
     on_monitor_changed(
         win: Window.ShellWindow,
-        func: (exp_mon: null | number, act_mon: number, act_work: number) => void,
+        func: (exp_mon: null | number, act_mon: number, act_work: WorkspaceID) => void,
     ) {
         const actual_monitor = win.meta.get_monitor();
         const actual_workspace = win.workspace_id();
@@ -1835,8 +1827,8 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.workspaces.on_active_workspace_changed();
         });
 
-        this.connect(workspace_manager, 'workspace-removed', (_, number) => {
-            this.workspaces.on_workspace_removed(number);
+        this.connect(workspace_manager, 'workspace-removed', () => {
+            this.workspaces.on_workspace_removed();
         });
 
         this.connect(workspace_manager, 'workspace-added', (_, number) => {
@@ -2253,7 +2245,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                     .map((w): [number, Rectangle] => [w.meta.get_stable_sequence(), w.prev_rect!])
             ),
             workspaceActive: [...this.workspace_active].map(
-                ([ws, entity]): [number, number] => [ws, entity ? id(entity) : -1]
+                ([ws, entity]): [WorkspaceID, number] => [ws, entity ? id(entity) : -1]
             ),
             wasAttachedTo: [...this.windows.values()].flatMap(w => {
                 if (!w.was_attached_to) return [];
@@ -2351,7 +2343,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
             const monitor = window.meta.get_monitor();
             const workspace = window.workspace_id();
-            const key = `${monitor},${workspace}`;
+            const key = `${monitor},${workspace.index()}`;
 
             const group = groups.get(key);
             if (group) {
@@ -2373,7 +2365,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
             const [monitor_s, workspace_s] = key.split(',');
             const monitor = parseInt(monitor_s, 10);
-            const workspace = parseInt(workspace_s, 10);
+            const workspace = this.should_ignore_workspace(monitor) ? null : wom.get_workspace_by_index(parseInt(workspace_s, 10));
             reconstruct.reconstruct_workspace(tiler, this, monitor, workspace, group);
         }
 
@@ -2404,7 +2396,7 @@ export class Ext extends Ecs.System<ExtEvent> {
             this._batch_moving = false;
 
             if (this.active_workspace() !== original) {
-                log.debug(`auto_tile_on: active workspace is ${this.active_workspace()}, not the ${original} it started on — leaving it as-is (likely a manual switch during batch tiling)`);
+                log.debug(`auto_tile_on: active workspace is ${this.active_workspace().index()}, not the ${original.index()} it started on — leaving it as-is (likely a manual switch during batch tiling)`);
             }
         });
     }
@@ -2426,7 +2418,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     /**
      * True for secondary monitors when workspaces only apply to the primary one.
-     * Windows there are on every workspace, so their tree is kept under workspace 0.
+     * Windows there are on every workspace, so their tree is kept under the workspace null.
      */
     should_ignore_workspace(monitor: number): boolean {
         return this.settings.workspaces_only_on_primary() && monitor !== display.get_primary_monitor();
@@ -2555,7 +2547,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     /// Returns the tilable window(s) that the mouse pointer is currently hovering above.
-    *windows_at_pointer(cursor: Rectangle, monitor: number, workspace: number): IterableIterator<Window.ShellWindow> {
+    *windows_at_pointer(cursor: Rectangle, monitor: number, workspace: WorkspaceID): IterableIterator<Window.ShellWindow> {
         for (const entity of this.monitors.find((m) => m[0] == monitor && m[1] == workspace)) {
             const window = this.windows.with(entity, (window) => {
                 return window.is_tilable(this) && window.rect().contains(cursor) ? window : null;
@@ -2580,15 +2572,16 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     /**
      * `[monitor, workspace]` of a window, or of the active monitor and workspace
-     * when no window is given. Negative values are clamped to 0.
+     * when no window is given, as its tree is keyed: the workspace is null on a
+     * monitor that ignores workspaces. A negative monitor is clamped to 0.
      */
-    workspace_id(window: Window.ShellWindow | null = null): [number, number] {
-        const id: [number, number] = window
+    workspace_id(window: Window.ShellWindow | null = null): [MonitorID, WorkspaceID] {
+        const id: [MonitorID, WorkspaceID] = window
             ? [window.meta.get_monitor(), window.workspace_id()]
             : [this.active_monitor(), this.active_workspace()];
 
         id[0] = Math.max(0, id[0]);
-        id[1] = Math.max(0, id[1]);
+        if (this.should_ignore_workspace(id[0])) id[1] = null;
 
         return id;
     }

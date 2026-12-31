@@ -165,7 +165,7 @@ export class WorkspaceView {
     private clones = new Map<Meta.Window, Clutter.Actor[]>(); // The window clones in the miniatures
     private moved = new Set<Meta.Window>(); // Windows dropped on another workspace, to settle in the next rebuild
     private removed = false; // A workspace's removal is already being animated
-    private added = -1; // A workspace added at this index, animated by the next rebuild
+    private shown: Meta.Workspace[] = []; // The workspaces of the miniatures, from the last rebuild
     private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // Windows moved to another workspace, hidden until tiled
     private hold_id = 0; // While an animation runs, the rebuild waits
 
@@ -195,7 +195,6 @@ export class WorkspaceView {
             'active-workspace-changed', () => this.queue_update(),
             'workspaces-reordered', () => this.queue_update(),
             'workspace-removed', (_wom: any, index: number) => this.animate_removal(index),
-            'workspace-added', (_wom: any, index: number) => { this.added = index; },
             this,
         );
         (global as any).display.connectObject(
@@ -516,8 +515,8 @@ export class WorkspaceView {
         this.clones.clear();
         const moved = this.moved;
         this.moved = new Set();
-        const added = this.added;
-        this.added = -1;
+        const before = this.shown;
+        this.shown = [];
 
         this.untrack();
         const previous = this.columns[0];
@@ -536,6 +535,7 @@ export class WorkspaceView {
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
             const ws = wom.get_workspace_by_index(i);
+            this.shown.push(ws);
             ws.connectObject(
                 'window-added', () => this.queue_update(),
                 'window-removed', (_ws: any, w: Meta.Window) => this.fade_window(w),
@@ -580,6 +580,9 @@ export class WorkspaceView {
                 this.settle(w);
             }
         }
+        // A workspace not shown before is new, wherever it was inserted. A column that
+        // just appears has nothing to compare with.
+        const added = before.length ? this.shown.findIndex((ws) => !before.includes(ws)) : -1;
         const column = this.columns[0];
         const mini = column.minis[added];
         if (!mini) return;
@@ -897,14 +900,9 @@ export class WorkspaceView {
      * on the workspace they were on, which may now have a higher index.
      */
     private move_to_new_workspace(meta: Meta.Window, index: number) {
-        const active = wom.get_active_workspace_index();
         this.ext.workspaces.insert_workspace(index);
-        // GNOME reports the workspace as added at the end, as Lattice appends one and
-        // moves the windows from `index` on one workspace further.
-        this.added = index;
         meta.change_workspace_by_index(index, false);
         this.moved.add(meta);
-        if (active >= index) wom.get_workspace_by_index(active + 1)?.activate(global.get_current_time());
         this.ext.workspaces.leave_if_empty(meta.get_window_type());
     }
 

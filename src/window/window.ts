@@ -153,7 +153,7 @@ export class ShellWindow {
     meta: Meta.Window;
     ext: Ext;
     stack: number | null = null;
-    known_workspace: number;
+    known_workspace: WorkspaceID;
     grab: boolean = false;
     activate_after_move: boolean = false;
     ignore_detach: boolean = false;
@@ -562,13 +562,13 @@ export class ShellWindow {
      * Index of the window's workspace. A window without a workspace is moved to
      * the first one, so callers always get a valid index.
      */
-    workspace_id(): number {
+    workspace_id(): Meta.Workspace {
         const workspace = this.meta.get_workspace();
         if (workspace) {
-            return workspace.index();
+            return workspace;
         } else {
             this.meta.change_workspace_by_index(0, false);
-            return 0;
+            return this.meta.get_workspace();
         }
     }
 
