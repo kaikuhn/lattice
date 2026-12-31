@@ -376,7 +376,10 @@ export class Workspaces {
         /** Move a window between workspaces */
         const workspace_move = (direction: Meta.MotionDirection) => {
             const ws = win.meta.get_workspace();
-            let neighbor = ws.get_neighbor(direction);
+            // Mutter lays out workspaces in one row, so get_neighbor(UP/DOWN) returns the
+            // workspace itself; the miniatures show them as a column, in index order.
+            const index = ws.index() + (direction === Meta.MotionDirection.UP ? -1 : 1);
+            let neighbor = index >= 0 ? wom.get_workspace_by_index(index) : null;
 
             const last_window = (): boolean => {
                 const last = wom.get_n_workspaces() - 2 === ws.index() && ws.n_windows === 1;
@@ -385,9 +388,12 @@ export class Workspaces {
 
             const move_to_neighbor = (neighbor: Meta.Workspace) => this.workspace_move_window_to(win, neighbor);
 
-            if (neighbor && neighbor.index() !== ws.index()) {
+            // The only window on the last occupied workspace would just swap it for the empty one.
+            if (direction === Meta.MotionDirection.DOWN && this.ext.settings.dynamic_workspaces() && last_window()) {
+                return;
+            } else if (neighbor) {
                 move_to_neighbor(neighbor);
-            } else if (direction === Meta.MotionDirection.DOWN && !last_window()) {
+            } else if (direction === Meta.MotionDirection.DOWN) {
                 if (this.ext.settings.dynamic_workspaces()) {
                     neighbor = this.append_workspace();
                 } else {
