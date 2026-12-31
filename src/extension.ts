@@ -511,6 +511,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                 if (sig) win.meta.disconnect(sig);
             }
         }
+        (win.meta as any).disconnectObject(this);
 
         const size_sigs = this.size_signals.get(entity);
         if (size_sigs) {
@@ -1538,10 +1539,9 @@ export class Ext extends Ecs.System<ExtEvent> {
 
             // Not on the actor's destroy: that comes after the close animation, and GNOME
             // checks for empty workspaces before the next frame. Leaving first lets it
-            // remove the emptied one instead of the trailing one.
-            this.window_signals.get_or(entity, () => []).push(
-                window.connect('unmanaged', () => this.workspaces.leave_if_empty(window.get_window_type())),
-            );
+            // remove the emptied one instead of the trailing one. Not in window_signals:
+            // without a close animation, on_destroy disconnects those before 'unmanaged'.
+            (window as any).connectObject('unmanaged', () => this.workspaces.leave_if_empty(window.get_window_type()), this);
 
             if (win.is_tilable(this)) {
                 this.connect_window(win);
