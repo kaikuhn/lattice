@@ -7,11 +7,13 @@ import "@girs/gjs";
 import "@girs/gjs/dom";
 import "@girs/gnome-shell/ambient";
 import "@girs/gnome-shell/extensions/global";
+import type Meta from "gi://Meta";
 
 // ─── Global convenience types ──────────────────────────────────────────────
 declare global {
     type SignalID = number;
-    type WorkspaceID = number;
+    // null: the tree of a secondary monitor while workspaces only apply to the primary one.
+    type WorkspaceID = Meta.Workspace | null;
     type MonitorID = number;
 
     interface Rectangular {

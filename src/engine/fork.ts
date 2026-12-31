@@ -36,7 +36,7 @@ export class Fork {
     area: Rectangle;
     entity: Entity;
     on_primary_display: boolean;
-    workspace: number;
+    workspace: WorkspaceID;
     length_left: number;
     prev_length_left: number;
     prev_ratio: number = 0.5;
@@ -220,7 +220,7 @@ export class Fork {
     }
 
     /** Defines this fork as a top level fork, and records it in the forest */
-    set_toplevel(tiler: Forest, entity: Entity, string: string, id: [number, number]): Fork {
+    set_toplevel(tiler: Forest, entity: Entity, string: string, id: [MonitorID, WorkspaceID]): Fork {
         this.is_toplevel = true;
         tiler.toplevel.set(string, [entity, id]);
         return this;
@@ -296,7 +296,7 @@ export class Fork {
      * workspace and re-tiles it in `area`. Size signals are blocked meanwhile so
      * the moves do not trigger another re-tile.
      */
-    migrate(ext: Ext, forest: Forest, area: Rectangle, monitor: number, workspace: number) {
+    migrate(ext: Ext, forest: Forest, area: Rectangle, monitor: number, workspace: WorkspaceID) {
         if (ext.auto_tiler && this.is_toplevel) {
             const primary = get_primary_monitor_index() === monitor;
 
@@ -323,7 +323,7 @@ export class Fork {
                             ext.size_signals_block(window);
                             window.reassignment = false;
                             window.known_workspace = workspace;
-                            window.meta.change_workspace_by_index(workspace, true);
+                            if (workspace) window.meta.change_workspace(workspace);
                             ext.monitors.insert(window.entity, [monitor, workspace]);
                             blocked.push(window);
                         }
@@ -340,7 +340,7 @@ export class Fork {
                             if (window) {
                                 ext.size_signals_block(window);
                                 window.known_workspace = workspace;
-                                window.meta.change_workspace_by_index(workspace, true);
+                                if (workspace) window.meta.change_workspace(workspace);
                                 ext.monitors.insert(window.entity, [monitor, workspace]);
                                 blocked.push(window);
                             }

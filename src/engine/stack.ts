@@ -171,7 +171,7 @@ export class Stack {
 
     monitor: number;
 
-    workspace: number;
+    workspace: WorkspaceID;
 
     buttons: a.Arena<TabButton> = new Arena();
 
@@ -187,7 +187,7 @@ export class Stack {
 
     private tabs_destroy: SignalID;
 
-    constructor(ext: Ext, active: Entity, workspace: number, monitor: number) {
+    constructor(ext: Ext, active: Entity, workspace: WorkspaceID, monitor: number) {
         this.ext = ext;
         this.active = active;
         this.monitor = monitor;
@@ -418,7 +418,7 @@ export class Stack {
         const window = this.ext.windows.get(c.entity);
         if (window) {
             for (const s of c.signals) window.meta.disconnect(s);
-            if (this.workspace === this.ext.active_workspace()) (window.meta.get_compositor_private() as any)?.show();
+            if (this.permitted_to_show()) (window.meta.get_compositor_private() as any)?.show();
         }
 
         c.signals = [];
@@ -452,7 +452,7 @@ export class Stack {
         // Disconnect stack signals from each window, and unhide them.
         for (const c of this.tabs) {
             this.tab_disconnect(c);
-            if (this.workspace === this.ext.active_workspace()) {
+            if (this.permitted_to_show()) {
                 const win = this.ext.windows.get(c.entity);
                 if (win) {
                     (win.meta.get_compositor_private() as any)?.show();
@@ -644,8 +644,8 @@ export class Stack {
      * True if the stack belongs to the active workspace, or to a secondary
      * monitor whose workspaces do not switch.
      */
-    permitted_to_show(workspace?: number): boolean {
-        const active_workspace = workspace ?? (global as any).workspace_manager.get_active_workspace_index();
+    permitted_to_show(workspace?: WorkspaceID): boolean {
+        const active_workspace = workspace ?? (global as any).workspace_manager.get_active_workspace();
         const primary = get_primary_monitor_index();
         const only_primary = this.ext.settings.workspaces_only_on_primary();
 

@@ -1,11 +1,10 @@
 /**
  * Workspace handling: switching, moving windows between workspaces and
- * monitors, per-workspace tiling toggles, and keeping the tiling trees in
- * sync when workspaces are added, removed or reordered.
+ * monitors, and per-workspace tiling toggles.
  *
- * The trees store workspace indexes. When GNOME removes or inserts a
- * workspace, the indexes of all later workspaces shift, so the trees and the
- * stored window positions are renumbered in `on_workspace_modify`.
+ * The trees and the stored window positions keep the Meta.Workspace itself,
+ * not its index, so nothing needs renumbering when GNOME inserts, removes or
+ * reorders workspaces. Only the indexes saved in the settings are updated.
  */
 
 import * as Ecs from '../core/ecs.js';
@@ -34,8 +33,7 @@ export class Workspaces {
         this.ext = ext;
     }
 
-    disabled_workspaces: Set<number> = new Set(); // Workspaces where tiling is manually disabled
-    private inserting = false; // insert_workspace() is moving the new workspace into place
+    disabled_workspaces: Set<Meta.Workspace> = new Set(); // Workspaces where tiling is manually disabled
 
     /**
      * After a workspace switch, focuses a window on the new workspace: the
@@ -64,10 +62,10 @@ export class Workspaces {
             }
 
             const activate_window = (window: Window.ShellWindow) => {
-                if (window.workspace_id() !== target_ws) {
+                if (window.workspace_id().index() !== target_ws) {
                     log.debug(
                         `on_active_workspace_changed: refusing to activate ${window.meta.get_wm_class()} — ` +
-                        `its workspace ${window.workspace_id()} != target ${target_ws}`,
+                        `its workspace ${window.workspace_id().index()} != target ${target_ws}`,
                     );
                     return;
                 }
@@ -88,8 +86,8 @@ export class Workspaces {
             }
 
             // Activate the last-active window on workspace.
-            const workspace_id = this.ext.active_workspace();
-            const active = this.ext.workspace_active.get(workspace_id);
+            const workspace = this.ext.active_workspace();
+            const active = this.ext.workspace_active.get(workspace);
             if (active) {
                 const win = this.ext.windows.get(active);
                 if (win && win.actor_exists() && win.same_workspace()) {
@@ -99,7 +97,6 @@ export class Workspaces {
             }
 
             // If window was not found, activate the first window on workspace.
-            const workspace = wom.get_workspace_by_index(workspace_id);
             if (workspace) {
                 for (const win of workspace.list_windows()) {
                     const window = this.ext.get_window(win);
@@ -138,7 +135,7 @@ export class Workspaces {
     }
 
     /** False if the user turned tiling off for this workspace. */
-    is_workspace_tiled(id: number): boolean {
+    is_workspace_tiled(id: Meta.Workspace): boolean {
         return !this.disabled_workspaces.has(id);
     }
 
@@ -148,17 +145,17 @@ export class Workspaces {
             const raw = this.ext.settings.disabled_workspaces_raw();
             const parsed: number[] = raw ? JSON.parse(raw) : [];
             const n = wom.get_n_workspaces();
-            this.disabled_workspaces = new Set(parsed.filter(id => id >= 0 && id < n));
+            this.disabled_workspaces = new Set(parsed.filter(id => id >= 0 && id < n).map(id => wom.get_workspace_by_index(id)));
         } catch (e) {
             log.error(`failed to parse persisted disabled workspaces: ${e}`);
             this.disabled_workspaces = new Set();
         }
     }
 
-    /** Saves the workspaces with tiling turned off to the settings. */
+    /** Saves the workspaces with tiling turned off to the settings, as their current indexes. */
     private persist_disabled_workspaces() {
         try {
-            this.ext.settings.set_disabled_workspaces_raw(JSON.stringify([...this.disabled_workspaces]));
+            this.ext.settings.set_disabled_workspaces_raw(JSON.stringify([...this.disabled_workspaces].map(ws => ws.index())));
         } catch (e) {
             log.error(`failed to persist disabled workspaces: ${e}`);
         }
@@ -168,7 +165,7 @@ export class Workspaces {
      * Turns tiling on or off for one workspace. Turning it on tiles the
      * workspace's windows; turning it off detaches them from the tree.
      */
-    workspace_tiling_set(id: number, tiled: boolean) {
+    workspace_tiling_set(id: Meta.Workspace, tiled: boolean) {
         if (tiled) {
             this.disabled_workspaces.delete(id);
             if (this.ext.auto_tiler) {
@@ -303,7 +300,7 @@ export class Workspaces {
         }
 
         if (nearest_window === null) {
-            auto_tiler.attach_to_workspace(this.ext, win, [monitor, index]);
+            auto_tiler.attach_to_workspace(this.ext, win, [monitor, ws]);
         } else {
             auto_tiler.attach_to_window(this.ext, nearest_window, win, { src }, false);
         }
@@ -329,7 +326,7 @@ export class Workspaces {
             this.workspace_window_move(win, monitor, monitor);
         }
 
-        this.ext.workspace_active.set(neighbor.index(), win.entity);
+        this.ext.workspace_active.set(neighbor, win.entity);
 
         win.activate_after_move = true;
     }
@@ -433,14 +430,11 @@ export class Workspaces {
 
     /**
      * Inserts an empty workspace at `index`: appends one and moves it there. The
-     * windows stay on their workspaces; only the indexes in the trees shift.
+     * windows and trees stay on their workspaces.
      */
     insert_workspace(index: number) {
         const ws = this.append_workspace();
-        this.inserting = true;
         wom.reorder_workspace(ws, index);
-        this.inserting = false;
-        this.on_workspace_modify((current) => current >= index, (current) => current + 1);
     }
 
     /**
@@ -455,17 +449,9 @@ export class Workspaces {
         return ws;
     }
 
-    /**
-     * After the user reordered workspaces, rebuilds all trees by turning auto-tiling
-     * off and on again. Not for insert_workspace(), which renumbers them itself.
-     */
+    /** The trees belong to the workspaces themselves; only the saved indexes change. */
     _on_workspaces_reordered() {
-        if (this.inserting) return;
-        this.ext.workspace_active.clear();
-        if (this.ext.auto_tiler) {
-            this.ext.auto_tile_off(false);
-            this.ext.auto_tile_on(false);
-        }
+        this.persist_disabled_workspaces();
     }
 
     /** Adding a workspace also triggers a display update; this flag makes the display handler ignore it. */
@@ -495,70 +481,26 @@ export class Workspaces {
         }
     }
 
-    /**
-     * Renumbers workspaces after one was inserted or removed: every workspace
-     * index for which `condition` is true becomes `modify(index)`. This updates
-     * the trees, the stored window positions and the disabled workspaces. The
-     * windows themselves are not moved; Mutter has already shifted their indexes.
-     */
-    on_workspace_modify(condition: (current: number) => boolean, modify: (current: number) => number) {
-        function window_move(ext: Ext, entity: Entity, ws: WorkspaceID) {
-            const window = ext.windows.get(entity);
-            if (!window) return;
+    /** Forgets the removed workspace; the later ones keep their trees under their new indexes. */
+    on_workspace_removed() {
+        const alive = new Set<Meta.Workspace>();
+        for (let i = 0; i < wom.get_n_workspaces(); i++) alive.add(wom.get_workspace_by_index(i));
 
-            window.known_workspace = ws;
+        for (const ws of this.disabled_workspaces) if (!alive.has(ws)) this.disabled_workspaces.delete(ws);
+        for (const ws of this.ext.workspace_active.keys()) if (ws && !alive.has(ws)) this.ext.workspace_active.delete(ws);
+        this.persist_disabled_workspaces();
 
-            const monitor = ext.monitors.get(entity);
-            if (monitor) monitor[1] = ws;
-        }
-
+        // Fix phantom apps in dash
         if (this.ext.auto_tiler) {
-            this.ext.auto_tiler.forest.renumber_workspaces(
-                condition,
-                modify,
-                (monitor) => this.ext.should_ignore_workspace(monitor),
-                (entity, workspace) => window_move(this.ext, entity, workspace),
-            );
-
-            // Fix phantom apps in dash
             for (const window of this.ext.windows.values()) {
                 if (!window.actor_exists()) this.ext.auto_tiler.detach_window(this.ext, window.entity);
             }
         } else {
             const to_delete = [];
-
             for (const [entity, window] of this.ext.windows.iter()) {
-                if (!window.actor_exists()) {
-                    to_delete.push(entity);
-                    continue;
-                }
-
-                // Already the new index, so it is not shifted once more.
-                window_move(this.ext, entity, window.workspace_id());
+                if (!window.actor_exists()) to_delete.push(entity);
             }
-
             for (const e of to_delete) this.ext.delete_entity(e);
         }
-
-        // Update disabled workspaces
-        const next_disabled = new Set<number>();
-        for (const ws of this.disabled_workspaces) {
-            if (condition(ws)) {
-                next_disabled.add(modify(ws));
-            } else {
-                next_disabled.add(ws);
-            }
-        }
-        this.disabled_workspaces = next_disabled;
-    }
-
-    /** Shifts all workspaces after the removed one down by one. */
-    on_workspace_removed(number: number) {
-        this.disabled_workspaces.delete(number);
-
-        this.on_workspace_modify(
-            (current) => current > number,
-            (prev) => prev - 1,
-        );
     }
 }

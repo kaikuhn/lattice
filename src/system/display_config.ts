@@ -62,7 +62,7 @@ export class DisplayConfig {
 
         cancel: while (true) {
             for (const window of tiled_windows) {
-                if (window.workspace_id() === id) {
+                if (window.workspace_id().index() === id) {
                     id += 1;
                     continue cancel;
                 }
@@ -181,10 +181,11 @@ export class DisplayConfig {
 
                     if (find_workspace) {
                         if (assigned_monitors.has(new_monitor)) {
-                            [new_workspace] = this.find_unused_workspace(new_monitor);
+                            [, new_workspace] = this.find_unused_workspace(new_monitor);
                         } else {
                             assigned_monitors.add(new_monitor);
-                            new_workspace = 0;
+                            // The first tree, as on a monitor that ignores workspaces.
+                            new_workspace = this.ext.should_ignore_workspace(new_monitor) ? null : wom.get_workspace_by_index(0);
                         }
                     } else {
                         new_workspace = fork.workspace;
@@ -285,7 +286,7 @@ export class DisplayConfig {
 
                             if (f.monitor === old_monitor) {
                                 f.monitor = new_monitor;
-                                f.workspace = 0;
+                                f.workspace = wom.get_workspace_by_index(0);
                                 migration = [f, new_monitor, display.ws, true];
                             }
                         }

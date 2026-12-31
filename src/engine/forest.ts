@@ -72,7 +72,7 @@ interface Request {
  */
 export class Forest extends Ecs.World {
     /** Maintains a list of top-level forks. */
-    toplevel: Map<string, [Entity, [number, number]]> = new Map();
+    toplevel: Map<string, [Entity, [MonitorID, WorkspaceID]]> = new Map();
 
     /** Stores window positions that have been requested. */
     requested: Map<Entity, Request> = new Map();
@@ -106,47 +106,6 @@ export class Forest extends Ecs.World {
         fork.measure(this, ext, area, this.on_record());
     }
 
-    /** Moves every tree whose workspace matches `condition` to `modify(workspace)`, keeping its layout. */
-    renumber_workspaces(
-        condition: (current: number) => boolean,
-        modify: (current: number) => number,
-        skip_monitor: (monitor: number) => boolean,
-        on_window: (window: Entity, workspace: number) => void,
-    ) {
-        for (const [entity, monitor] of this.toplevel.values()) {
-            // Trees on these monitors always live on workspace 0.
-            if (skip_monitor(monitor[0])) continue;
-
-            if (condition(monitor[1])) {
-                const value = modify(monitor[1]);
-                monitor[1] = value;
-                let fork = this.forks.get(entity);
-                if (fork) {
-                    fork.workspace = value;
-                    for (const child of this.iter(entity)) {
-                        if (child.inner.kind === 1) {
-                            fork = this.forks.get(child.inner.entity);
-                            if (fork) fork.workspace = value;
-                        } else if (child.inner.kind === 2) {
-                            on_window(child.inner.entity, value);
-                        } else if (child.inner.kind === 3) {
-                            const stack = this.stacks.get(child.inner.idx);
-                            if (stack) {
-                                stack.workspace = value;
-
-                                for (const entity of child.inner.entities) {
-                                    on_window(entity, value);
-                                }
-
-                                stack.restack();
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /** Measures and arranges windows in the tree from the given fork to the specified area. */
     tile(ext: Ext, fork: Fork.Fork, area: Rectangle, ignore_reset: boolean = true) {
         this.measure(ext, fork, area);
@@ -154,7 +113,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Place all windows into their calculated positions. */
-    arrange(ext: Ext, workspace: number, _ignore_reset: boolean = false) {
+    arrange(ext: Ext, workspace: WorkspaceID, _ignore_reset: boolean = false) {
         for (const [entity, r] of this.requested) {
             const window = ext.windows.get(entity);
             if (!window) continue;
@@ -163,8 +122,8 @@ export class Forest extends Ecs.World {
                 continue;
             }
 
-            // Skip windows not on target workspace; -1 arranges all. Secondary monitors (ignore-workspace) always pass through.
-            if (workspace >= 0 && window.workspace_id() !== workspace) {
+            // Skip windows not on target workspace. Secondary monitors (ignore-workspace) always pass through.
+            if (window.workspace_id() !== workspace) {
                 if (!ext.should_ignore_workspace(this.forks.get(r.parent)?.monitor ?? window.meta.get_monitor()))
                     continue;
             }
@@ -574,7 +533,7 @@ export class Forest extends Ecs.World {
     }
 
     /** Finds the top level fork associated with the given entity. */
-    find_toplevel([src_mon, src_work]: [number, number]): Entity | null {
+    find_toplevel([src_mon, src_work]: [MonitorID, WorkspaceID]): Entity | null {
         for (const [entity, id] of this.toplevel.values()) {
             if (id[0] === src_mon && id[1] === src_work) {
                 return entity;
@@ -1017,7 +976,7 @@ export class Forest extends Ecs.World {
     display_fork(ext: Ext, entity: Entity, fork: Fork.Fork, scope: number): string {
         let fmt = `Fork(${entity}) [${fork.area ? fork.area.array : 'unknown'}]: {\n`;
 
-        fmt += ' '.repeat((1 + scope) * 2) + `workspace: (${fork.workspace}),\n`;
+        fmt += ' '.repeat((1 + scope) * 2) + `workspace: (${fork.workspace?.index()}),\n`;
         fmt += ' '.repeat((1 + scope) * 2) + 'left: ' + this.display_branch(ext, fork.left, scope) + ',\n';
         fmt += ' '.repeat((1 + scope) * 2) + 'parent: ' + this.parents.get(fork.entity) + ',\n';
 
