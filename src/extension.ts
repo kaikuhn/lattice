@@ -1024,18 +1024,10 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     injections_add() {
-        // Shell inserts a workspace by moving every later window one by one; renumber
-        // the trees so those moves are not treated as individual window moves.
-        const insert_workspace = (Main.wm as any).insertWorkspace;
+        // Shell inserts a workspace by moving every later window one by one; Lattice
+        // moves the new workspace into place instead, so the windows stay where they are.
         this.inject(Main.wm, 'insertWorkspace', (pos: number) => {
-            const n = wom.get_n_workspaces();
-            insert_workspace.call(Main.wm, pos);
-            if (wom.get_n_workspaces() > n) {
-                this.workspaces.on_workspace_modify(
-                    (current) => current >= pos,
-                    (current) => current + 1,
-                );
-            }
+            if (Meta.prefs_get_dynamic_workspaces()) this.workspaces.insert_workspace(pos);
         });
 
         // Lattice's menu replaces GNOME's overview. Every way into the overview (Super,
