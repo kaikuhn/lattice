@@ -11,10 +11,11 @@
  * to the trash zone, or pressing Delete or Backspace in the sliding column,
  * closes them all.
  *
- * The miniatures sit in one column. It slides in from the left edge over the
- * desktop when a shortcut is pressed, or, if the user chose so, stays on the
- * desktop permanently; then it reserves its space (a strut), so tiling leaves
- * that area out.
+ * The miniatures sit in one column, which scrolls when they do not all fit;
+ * during a drag, holding the window near its top or bottom edge scrolls it. It
+ * slides in from the left edge over the desktop when a shortcut is pressed, or,
+ * if the user chose so, stays on the desktop permanently; then it reserves its
+ * space (a strut), so tiling leaves that area out.
  */
 
 import Clutter from 'gi://Clutter';
@@ -40,6 +41,10 @@ const MARKER_HEIGHT = 4;
 const OPEN_TIME = 150; // ms
 const SELECTION_OPACITY = 110; // Of the accent-coloured layer over a selected window, out of 255
 const DND_SIZE = 256; // Largest side of a dragged window, as in GNOME's overview
+const FADE = 24; // The faded top and bottom edge of the scrolling miniatures, as -st-vfade-offset in stylesheet.css
+const EDGE = 48; // How far from the top or bottom edge a dragged window scrolls the miniatures
+const EDGE_SPEED = 12; // Pixels per frame at the very edge
+const SCROLL_TIME = 250; // ms, to scroll the active miniature into view
 
 const wom = (global as any).workspace_manager;
 
@@ -67,12 +72,16 @@ export function on_click(actor: Clutter.Actor, callback: () => void, button: num
 /**
  * Clutter clips children only to rectangles, so the window clones would show
  * through the rounded corners of a miniature. This paints the four corners in
- * the background colour of the column the miniature sits in.
+ * the background colour of the column the miniature sits in: the nearest
+ * widget above it with a background, as the scrolling part between has none.
  */
 function corner_mask(width: number, height: number): St.DrawingArea {
     const mask = new St.DrawingArea({ width, height });
     mask.connect('repaint', () => {
-        const color = (mask.get_parent()!.get_parent() as St.Widget).get_theme_node().get_background_color();
+        let box = mask.get_parent()!.get_parent();
+        while (box instanceof St.Widget && box.get_theme_node().get_background_color().alpha === 0) box = box.get_parent();
+        if (!(box instanceof St.Widget)) return;
+        const color = box.get_theme_node().get_background_color();
         const cr = mask.get_context();
         const r = MINIATURE_RADIUS;
         cr.setSourceRGBA(color.red / 255, color.green / 255, color.blue / 255, color.alpha / 255);
@@ -90,6 +99,7 @@ function corner_mask(width: number, height: number): St.DrawingArea {
 }
 
 interface Column {
+    view: St.ScrollView;
     minis: St.Widget[];
     gaps: St.Widget[]; // gaps[i] lies between minis[i] and minis[i + 1]
     open: number; // The open gap, -1 for none
@@ -144,6 +154,10 @@ export class WorkspaceView {
     private trash: St.Widget[] = []; // The trash zones, shown only during a drag
     private columns: Column[] = []; // Miniatures and the drop zones between them, per column
     private selected = new Set<Meta.Window>(); // Windows selected with Ctrl+click
+    private active_shown = -1; // The active workspace the miniatures were last scrolled to
+    private scroll_to: number | null = null; // Where the miniatures glide to, until they are there
+    private scroll_speed = 0; // Of the scrolling during a drag, in pixels per frame
+    private scroll_id = 0;
 
     /** Highlights a trash zone while a window is dragged over it. */
     private drag_monitor = {
@@ -156,6 +170,7 @@ export class WorkspaceView {
                 const hovered = column.gaps.findIndex((gap) => gap.contains(event.targetActor));
                 if (hovered !== column.open) open_gap(column, hovered);
             }
+            this.auto_scroll(event.x, event.y);
             return DND.DragMotionResult.CONTINUE;
         },
     };
@@ -191,6 +206,7 @@ export class WorkspaceView {
         Main.layoutManager.disconnectObject(this);
         this.untrack();
         DND.removeDragMonitor(this.drag_monitor);
+        this.stop_scroll();
         if (this.update_id) {
             later_remove(this.update_id);
             this.update_id = 0;
@@ -341,6 +357,37 @@ export class WorkspaceView {
         this.update();
     }
 
+    /**
+     * Scrolls the miniatures while a window is dragged near their top or bottom edge,
+     * faster closer to it; `x` and `y` are the pointer's stage coordinates.
+     */
+    private auto_scroll(x: number, y: number) {
+        this.scroll_speed = 0;
+        const column = this.columns[0];
+        if (!column) return;
+        const [ok, vx, vy] = column.view.transform_stage_point(x, y);
+        if (!ok || vx < 0 || vx > column.view.width || vy < 0 || vy > column.view.height) return;
+        if (vy < EDGE) this.scroll_speed = -EDGE_SPEED * (EDGE - vy) / EDGE;
+        else if (vy > column.view.height - EDGE) this.scroll_speed = EDGE_SPEED * (vy - column.view.height + EDGE) / EDGE;
+        if (!this.scroll_speed || this.scroll_id) return;
+        // Also while the pointer rests, when no drag motion comes.
+        this.scroll_id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+            const adjustment = this.columns[0]?.view.vadjustment;
+            if (!this.scroll_speed || !adjustment) {
+                this.scroll_id = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            adjustment.value += this.scroll_speed;
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
+    private stop_scroll() {
+        this.scroll_speed = 0;
+        if (this.scroll_id) GLib.source_remove(this.scroll_id);
+        this.scroll_id = 0;
+    }
+
     private queue_update() {
         if (this.update_id || !this.column) return;
         // Before the next frame: an idle callback would wait until running window animations end.
@@ -365,11 +412,18 @@ export class WorkspaceView {
         }
 
         this.untrack();
+        const previous = this.columns[0];
         this.trash = [];
         this.columns = [];
 
+        // A destroyed column has already been dropped here, so `previous` is only read below.
         const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || !this.column) return;
+        if (!monitor || !this.column) {
+            this.scroll_to = null;
+            return;
+        }
+        // null: the column is new, nothing was scrolled yet.
+        const scrolled = previous?.view.vadjustment.value ?? null;
 
         const alive = new Set<Meta.Window>();
         for (let i = 0; i < wom.get_n_workspaces(); i++) {
@@ -397,7 +451,7 @@ export class WorkspaceView {
         }
 
         this.column.destroy_all_children();
-        this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, (index) => {
+        this.fill_column(this.column, this.column_width(monitor) - 2 * SPACING, this.column.height, scrolled, (index) => {
             wom.get_workspace_by_index(index)?.activate(global.get_current_time());
             // On the menu page the workspace is hidden; leave the page to show it.
             this.ext.menu?.close();
@@ -405,26 +459,66 @@ export class WorkspaceView {
     }
 
     /**
-     * Stacks one miniature per workspace in `parent`, shrinking them when they do
-     * not all fit in `height`. The drop zones between them and the trash zone at
-     * the bottom stay hidden until a drag starts.
+     * Stacks one miniature per workspace in `parent`, `width` wide; they scroll when
+     * they do not all fit in `height`, and keep the position `scrolled`. A new column
+     * (`scrolled` null) starts with the active one in view; after a workspace switch
+     * they glide as far as the active one needs to be seen. The
+     * drop zones between them and the trash zone at the bottom stay hidden until a
+     * drag starts; the trash zone keeps its room, below the scrolling part.
      */
-    private fill_column(parent: St.Widget, width: number, height: number, clicked: (index: number) => void) {
-        const area = wom.get_active_workspace().get_work_area_for_monitor(Main.layoutManager.primaryMonitor!.index);
+    private fill_column(parent: St.Widget, width: number, height: number, scrolled: number | null, clicked: (index: number) => void) {
         const n = wom.get_n_workspaces();
-        // Leaves room for the trash zone and for one gap to open.
-        const fit = ((height - TRASH_HEIGHT - GAP_OPEN - SPACING) / n - SPACING) * area.width / area.height;
-        const w = Math.round(Math.min(width, fit));
-        const x = SPACING + Math.round((width - w) / 2);
-        const column: Column = { minis: [], gaps: [], open: -1 };
+        const content = new St.Viewport();
+        const view = new St.ScrollView({
+            style_class: 'lattice-miniatures',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            // No scrollbar, as in the bottom panel's taskbar; it still scrolls.
+            vscrollbar_policy: St.PolicyType.EXTERNAL,
+            width: width + 2 * SPACING,
+            height: height - SPACING - TRASH_HEIGHT,
+            child: content,
+        });
+        parent.add_child(view);
+        const column: Column = { view, minis: [], gaps: [], open: -1 };
 
         let y = SPACING;
         for (let i = 0; i < n; i++) {
-            const actor = this.miniature(i, w, () => clicked(i));
-            actor.set_position(x, y);
-            parent.add_child(actor);
+            const actor = this.miniature(i, width, () => clicked(i));
+            actor.set_position(SPACING, y);
+            content.add_child(actor);
             column.minis.push(actor);
             y += actor.height + SPACING;
+        }
+        // St.Viewport scrolls as far as its children reach, so this keeps the spacing
+        // below the last miniature too.
+        content.add_child(new Clutter.Actor({ y: y - SPACING, width, height: SPACING }));
+
+        // St.Viewport keeps the value it finds when it is allocated, so the position
+        // survives the rebuild if the adjustment has the final values already.
+        const active = wom.get_active_workspace_index();
+        const current = column.minis[active];
+        let value = scrolled ?? 0;
+        if ((active !== this.active_shown || scrolled === null) && current) {
+            this.active_shown = active;
+            let target = value;
+            if (current.y - FADE < value) target = current.y - FADE;
+            else if (current.y + current.height + FADE > value + view.height) target = current.y + current.height + FADE - view.height;
+            // A column that just appears starts there; one already shown glides there.
+            if (scrolled === null) value = target;
+            else if (target !== value) this.scroll_to = target;
+        }
+        const page = view.height;
+        view.vadjustment.set_values(value, 0, Math.max(y, page), page / 6, page - page / 6, page);
+        // The miniatures are rebuilt several times during a workspace switch; each new
+        // column glides on from where the last one was.
+        if (this.scroll_to !== null) {
+            view.vadjustment.ease(this.scroll_to, {
+                duration: SCROLL_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onStopped: (finished: boolean) => {
+                    if (finished) this.scroll_to = null;
+                },
+            });
         }
 
         // Added after the miniatures, so the zones lie above their edges. With a
@@ -436,16 +530,16 @@ export class WorkspaceView {
             const gap = new St.Widget({
                 reactive: true,
                 visible: false,
-                x,
+                x: SPACING,
                 y: mini.y + mini.height - GAP_REACH,
-                width: w,
+                width,
                 height: SPACING + 2 * GAP_REACH,
             });
             gap.add_child(new St.Widget({
                 style_class: 'lattice-insert-marker',
                 opacity: 0,
                 y: GAP_REACH + Math.round((SPACING - MARKER_HEIGHT) / 2),
-                width: w,
+                width,
                 height: MARKER_HEIGHT,
             }));
             (gap as any)._delegate = {
@@ -459,7 +553,7 @@ export class WorkspaceView {
                     return true;
                 },
             };
-            parent.add_child(gap);
+            content.add_child(gap);
             column.gaps.push(gap);
         }
         this.columns.push(column);
@@ -596,6 +690,7 @@ export class WorkspaceView {
         draggable.connect('drag-end', () => {
             this.dragging = false;
             DND.removeDragMonitor(this.drag_monitor);
+            this.stop_scroll();
             for (const zone of this.trash) {
                 zone.hide();
                 zone.remove_style_pseudo_class('drop');
