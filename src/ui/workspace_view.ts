@@ -163,6 +163,7 @@ export class WorkspaceView {
     private scroll_speed = 0; // Of the scrolling during a drag, in pixels per frame
     private scroll_id = 0;
     private clones = new Map<Meta.Window, Clutter.Actor[]>(); // The window clones in the miniatures
+    private homes = new Map<Meta.Window, Meta.Workspace>(); // The workspace each window was shown on
     private removed = false; // A workspace's removal is already being animated
     private added = -1; // A workspace added at this index, animated by the next rebuild
     private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // New windows, hidden until tiled
@@ -510,7 +511,8 @@ export class WorkspaceView {
             this.hold_id = 0;
         }
         this.removed = false;
-        const known = new Set(this.clones.keys());
+        const known = this.homes;
+        this.homes = new Map();
         this.clones.clear();
         const added = this.added;
         this.added = -1;
@@ -561,10 +563,11 @@ export class WorkspaceView {
             this.ext.menu?.close();
         });
 
-        // New windows and workspaces fade in, unless the whole column has just appeared.
+        // New windows, windows moved to another workspace and new workspaces fade in,
+        // unless the whole column has just appeared.
         if (scrolled === null) return;
         for (const [w, clones] of this.clones) {
-            if (known.has(w) && !this.settling.has(w)) continue;
+            if (known.get(w) === this.homes.get(w) && !this.settling.has(w)) continue;
             if (!this.settling.has(w)) this.settle(w);
             for (const clone of clones) clone.opacity = 0;
         }
@@ -763,6 +766,7 @@ export class WorkspaceView {
             const clone = this.window_clone(w, real, clicked);
             desktop.add_child(clone);
             this.clones.set(w, [...this.clones.get(w) ?? [], clone]);
+            this.homes.set(w, ws);
             if (this.selected.has(w)) desktop.add_child(this.selection_highlight(w));
         }
 
