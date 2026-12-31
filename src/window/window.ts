@@ -987,6 +987,14 @@ export class ShellWindow {
     private schedule_border_layout_update() {
         if (this._border_layout_debounce_id !== null) {
             GLib.source_remove(this._border_layout_debounce_id);
+            this._border_layout_debounce_id = null;
+        }
+
+        // While the user moves or resizes the window, every change restarts the timer,
+        // so the border would only follow once the pointer rests.
+        if (this.grab) {
+            if (this.border && this.actor_exists()) this.update_border_layout();
+            return;
         }
 
         this._border_layout_debounce_id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, () => {
