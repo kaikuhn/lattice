@@ -46,8 +46,8 @@ const EDGE = 48; // How far from the top or bottom edge a dragged window scrolls
 const EDGE_SPEED = 12; // Pixels per frame at the very edge
 const SCROLL_TIME = 250; // ms, to scroll the active miniature into view
 const CLOSE_TIME = 150; // ms, a closed window fades out in its miniature, a new one fades in
-const SETTLE_TIME = 150; // ms without a move or resize, after which a new window counts as tiled
-const SETTLE_MAX = 1000; // ms, a new window fades in after this at the latest
+const SETTLE_TIME = 150; // ms without a move or resize, after which a moved window counts as tiled
+const SETTLE_MAX = 1000; // ms, a moved window fades in after this at the latest
 const REMOVE_TIME = 200; // ms, a removed or added workspace's miniature fades and the ones below move
 
 const wom = (global as any).workspace_manager;
@@ -166,7 +166,7 @@ export class WorkspaceView {
     private homes = new Map<Meta.Window, Meta.Workspace>(); // The workspace each window was shown on
     private removed = false; // A workspace's removal is already being animated
     private added = -1; // A workspace added at this index, animated by the next rebuild
-    private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // New windows, hidden until tiled
+    private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // Windows moved to another workspace, hidden until tiled
     private hold_id = 0; // While an animation runs, the rebuild waits
 
     /** Highlights a trash zone while a window is dragged over it. */
@@ -441,8 +441,9 @@ export class WorkspaceView {
     }
 
     /**
-     * Keeps a new window hidden in the miniatures until it stops moving and resizing,
-     * so its way into its tile is not shown, then fades it in.
+     * Keeps a window moved to another workspace hidden in the miniatures until it
+     * stops moving and resizing, so its way into its new tile is not shown, then
+     * fades it in.
      */
     private settle(w: Meta.Window) {
         const state = { ids: [] as number[], timer: 0, start: GLib.get_monotonic_time() };
@@ -567,9 +568,16 @@ export class WorkspaceView {
         // unless the whole column has just appeared.
         if (scrolled === null) return;
         for (const [w, clones] of this.clones) {
-            if (known.get(w) === this.homes.get(w) && !this.settling.has(w)) continue;
-            if (!this.settling.has(w)) this.settle(w);
+            const home = known.get(w);
+            if (home === this.homes.get(w) && !this.settling.has(w)) continue;
             for (const clone of clones) clone.opacity = 0;
+            if (home === undefined) {
+                for (const clone of clones) {
+                    (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+                }
+            } else if (!this.settling.has(w)) {
+                this.settle(w);
+            }
         }
         const column = this.columns[0];
         const mini = column.minis[added];
