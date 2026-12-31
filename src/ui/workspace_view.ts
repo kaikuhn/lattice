@@ -100,8 +100,6 @@ function corner_mask(width: number, height: number): St.DrawingArea {
 
 interface Column {
     view: St.ScrollView;
-    content: St.Widget; // Scrolls in the view
-    height: number; // Of the content while no gap is open
     minis: St.Widget[];
     gaps: St.Widget[]; // gaps[i] lies between minis[i] and minis[i + 1]
     open: number; // The open gap, -1 for none
@@ -113,8 +111,6 @@ interface Column {
  */
 function open_gap(column: Column, index: number) {
     column.open = index;
-    // So the last miniature can still be scrolled into view.
-    column.content.height = column.height + (index >= 0 ? GAP_OPEN : 0);
     const ease = (actor: Clutter.Actor, below: boolean) => (actor as any).ease({
         translation_y: index >= 0 && below ? GAP_OPEN : 0,
         duration: OPEN_TIME,
@@ -483,7 +479,7 @@ export class WorkspaceView {
             child: content,
         });
         parent.add_child(view);
-        const column: Column = { view, content, height: 0, minis: [], gaps: [], open: -1 };
+        const column: Column = { view, minis: [], gaps: [], open: -1 };
 
         let y = SPACING;
         for (let i = 0; i < n; i++) {
@@ -493,8 +489,9 @@ export class WorkspaceView {
             column.minis.push(actor);
             y += actor.height + SPACING;
         }
-        column.height = y;
-        content.height = y;
+        // St.Viewport scrolls as far as its children reach, so this keeps the spacing
+        // below the last miniature too.
+        content.add_child(new Clutter.Actor({ y: y - SPACING, width, height: SPACING }));
 
         // St.Viewport keeps the value it finds when it is allocated, so the position
         // survives the rebuild if the adjustment has the final values already.
