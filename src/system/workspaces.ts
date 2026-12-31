@@ -35,6 +35,7 @@ export class Workspaces {
     }
 
     disabled_workspaces: Set<number> = new Set(); // Workspaces where tiling is manually disabled
+    private inserting = false; // insert_workspace() is moving the new workspace into place
 
     /**
      * After a workspace switch, focuses a window on the new workspace: the
@@ -431,16 +432,23 @@ export class Workspaces {
     }
 
     /**
-     * Inserts an empty workspace at `index`: appends one and moves every window on
-     * `index` or later one workspace further, which keeps the tiling trees.
+     * Inserts an empty workspace at `index`: appends one and moves it there. The
+     * windows stay on their workspaces; only the indexes in the trees shift.
      */
     insert_workspace(index: number) {
-        wom.append_new_workspace(false, Clutter.get_current_event_time());
-        this.on_workspace_modify((current) => current >= index, (current) => current + 1, true);
+        const ws = wom.append_new_workspace(false, Clutter.get_current_event_time());
+        this.inserting = true;
+        wom.reorder_workspace(ws, index);
+        this.inserting = false;
+        this.on_workspace_modify((current) => current >= index, (current) => current + 1);
     }
 
-    /** After the user reordered workspaces, rebuilds all trees by turning auto-tiling off and on again. */
+    /**
+     * After the user reordered workspaces, rebuilds all trees by turning auto-tiling
+     * off and on again. Not for insert_workspace(), which renumbers them itself.
+     */
     _on_workspaces_reordered() {
+        if (this.inserting) return;
         this.ext.workspace_active.clear();
         if (this.ext.auto_tiler) {
             this.ext.auto_tile_off(false);
@@ -478,14 +486,10 @@ export class Workspaces {
     /**
      * Renumbers workspaces after one was inserted or removed: every workspace
      * index for which `condition` is true becomes `modify(index)`. This updates
-     * the trees, the stored window positions and the disabled workspaces. With
-     * `change_workspace`, the windows are also moved to the new index.
+     * the trees, the stored window positions and the disabled workspaces. The
+     * windows themselves are not moved; Mutter has already shifted their indexes.
      */
-    on_workspace_modify(
-        condition: (current: number) => boolean,
-        modify: (current: number) => number,
-        change_workspace: boolean = false,
-    ) {
+    on_workspace_modify(condition: (current: number) => boolean, modify: (current: number) => number) {
         function window_move(ext: Ext, entity: Entity, ws: WorkspaceID) {
             const window = ext.windows.get(entity);
             if (!window) return;
@@ -494,14 +498,6 @@ export class Workspaces {
 
             const monitor = ext.monitors.get(entity);
             if (monitor) monitor[1] = ws;
-
-            if (change_workspace) {
-                if (!window.actor_exists() || window.meta.is_on_all_workspaces()) return;
-
-                ext.size_signals_block(window);
-                window.meta.change_workspace_by_index(ws, false);
-                ext.size_signals_unblock(window);
-            }
         }
 
         if (this.ext.auto_tiler) {
@@ -511,15 +507,6 @@ export class Workspaces {
                 (monitor) => this.ext.should_ignore_workspace(monitor),
                 (entity, workspace) => window_move(this.ext, entity, workspace),
             );
-
-            // Floating and other untiled windows are not in the trees.
-            if (change_workspace) {
-                for (const [entity, window] of this.ext.windows.iter()) {
-                    if (this.ext.auto_tiler.attached.contains(entity) || !window.actor_exists()) continue;
-                    const ws = window.workspace_id();
-                    if (condition(ws)) window_move(this.ext, entity, modify(ws));
-                }
-            }
 
             // Fix phantom apps in dash
             for (const window of this.ext.windows.values()) {
@@ -534,10 +521,8 @@ export class Workspaces {
                     continue;
                 }
 
-                const ws = window.workspace_id();
-                if (condition(ws)) {
-                    window_move(this.ext, entity, modify(ws));
-                }
+                // Already the new index, so it is not shifted once more.
+                window_move(this.ext, entity, window.workspace_id());
             }
 
             for (const e of to_delete) this.ext.delete_entity(e);
