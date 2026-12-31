@@ -6,8 +6,8 @@
  * miniature switches to its workspace; dragging a window onto another miniature
  * moves the window there, and Lattice tiles it. Dropping it on the trash zone
  * that appears during a drag closes it, and so does a right-click unless the
- * user turned that off. Dropping it between two miniatures inserts a new
- * workspace there for it. Ctrl+click selects several windows; dragging one of them
+ * user turned that off. Dropping it between two miniatures, or above the first,
+ * inserts a new workspace there for it. Ctrl+click selects several windows; dragging one of them
  * to the trash zone, or pressing Delete or Backspace in the sliding column,
  * closes them all.
  *
@@ -105,8 +105,13 @@ function corner_mask(width: number, height: number): St.DrawingArea {
 interface Column {
     view: St.ScrollView;
     minis: St.Widget[];
-    gaps: St.Widget[]; // gaps[i] lies between minis[i] and minis[i + 1]
+    gaps: St.Widget[]; // gaps[i] lies above minis[i] and inserts a workspace at i
     open: number; // The open gap, -1 for none
+}
+
+/** The first gap starts at the top of the column, so it does not reach above it. */
+function gap_reach_above(index: number): number {
+    return index === 0 ? 0 : GAP_REACH;
 }
 
 /**
@@ -120,14 +125,15 @@ function open_gap(column: Column, index: number) {
         duration: OPEN_TIME,
         mode: Clutter.AnimationMode.EASE_OUT_QUAD,
     });
-    column.minis.forEach((mini, i) => ease(mini, i > index));
+    column.minis.forEach((mini, i) => ease(mini, i >= index));
     column.gaps.forEach((gap, i) => {
         ease(gap, i > index);
         const open = i === index;
-        gap.height = SPACING + 2 * GAP_REACH + (open ? GAP_OPEN : 0);
+        const above = gap_reach_above(i);
+        gap.height = SPACING + above + GAP_REACH + (open ? GAP_OPEN : 0);
         const marker = gap.get_first_child()!;
         marker.opacity = open ? 255 : 0;
-        marker.y = GAP_REACH + Math.round((SPACING + (open ? GAP_OPEN : 0) - MARKER_HEIGHT) / 2);
+        marker.y = above + Math.round((SPACING + (open ? GAP_OPEN : 0) - MARKER_HEIGHT) / 2);
     });
 }
 
@@ -600,7 +606,7 @@ export class WorkspaceView {
      * they do not all fit in `height`, and keep the position `scrolled`. A new column
      * (`scrolled` null) starts with the active one in view; after a workspace switch
      * they glide as far as the active one needs to be seen. The
-     * drop zones between them and the trash zone at the bottom stay hidden until a
+     * drop zones between and above them and the trash zone at the bottom stay hidden until a
      * drag starts; the trash zone keeps its room, below the scrolling part.
      */
     private fill_column(parent: St.Widget, width: number, height: number, scrolled: number | null, clicked: (index: number) => void) {
@@ -660,21 +666,21 @@ export class WorkspaceView {
 
         // Added after the miniatures, so the zones lie above their edges. With a
         // fixed number of workspaces, none can be inserted.
-        const gaps = this.ext.settings.dynamic_workspaces() ? n - 1 : 0;
+        const gaps = this.ext.settings.dynamic_workspaces() ? n : 0;
         for (let i = 0; i < gaps; i++) {
-            const mini = column.minis[i];
+            const above = gap_reach_above(i);
             const gap = new St.Widget({
                 reactive: true,
                 visible: false,
                 x: SPACING,
-                y: mini.y + mini.height - GAP_REACH,
+                y: column.minis[i].y - SPACING - above,
                 width,
-                height: SPACING + 2 * GAP_REACH,
+                height: SPACING + above + GAP_REACH,
             });
             gap.add_child(new St.Widget({
                 style_class: 'lattice-insert-marker',
                 opacity: 0,
-                y: GAP_REACH + Math.round((SPACING - MARKER_HEIGHT) / 2),
+                y: above + Math.round((SPACING - MARKER_HEIGHT) / 2),
                 width,
                 height: MARKER_HEIGHT,
             }));
@@ -685,7 +691,7 @@ export class WorkspaceView {
                 acceptDrop: (source: any) => {
                     const meta: Meta.Window | undefined = source?.meta_window;
                     if (!meta || meta.is_on_all_workspaces()) return false;
-                    this.move_to_new_workspace(meta, i + 1);
+                    this.move_to_new_workspace(meta, i);
                     return true;
                 },
             };
