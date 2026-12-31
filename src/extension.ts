@@ -1160,8 +1160,6 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.movements.remove(win);
         this.windows.remove(win);
         this.delete_entity(win);
-
-        this.workspaces.leave_if_empty(window.meta.get_window_type());
     }
 
     /** Triggered when a window has been focused */
@@ -1537,6 +1535,13 @@ export class Ext extends Ecs.System<ExtEvent> {
 
                 return false;
             });
+
+            // Not on the actor's destroy: that comes after the close animation, and GNOME
+            // checks for empty workspaces before the next frame. Leaving first lets it
+            // remove the emptied one instead of the trailing one.
+            this.window_signals.get_or(entity, () => []).push(
+                window.connect('unmanaged', () => this.workspaces.leave_if_empty(window.get_window_type())),
+            );
 
             if (win.is_tilable(this)) {
                 this.connect_window(win);
