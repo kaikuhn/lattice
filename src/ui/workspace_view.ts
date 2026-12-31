@@ -45,8 +45,8 @@ const FADE = 24; // The faded top and bottom edge of the scrolling miniatures, a
 const EDGE = 48; // How far from the top or bottom edge a dragged window scrolls the miniatures
 const EDGE_SPEED = 12; // Pixels per frame at the very edge
 const SCROLL_TIME = 250; // ms, to scroll the active miniature into view
-const CLOSE_TIME = 150; // ms, a closed window fades out in its miniature
-const REMOVE_TIME = 200; // ms, a removed workspace's miniature fades out and the ones below move up
+const CLOSE_TIME = 150; // ms, a closed window fades out in its miniature, a new one fades in
+const REMOVE_TIME = 200; // ms, a removed or added workspace's miniature fades and the ones below move
 
 const wom = (global as any).workspace_manager;
 
@@ -162,6 +162,7 @@ export class WorkspaceView {
     private scroll_id = 0;
     private clones = new Map<Meta.Window, Clutter.Actor[]>(); // The window clones in the miniatures
     private removed = false; // A workspace's removal is already being animated
+    private added = -1; // A workspace added at this index, animated by the next rebuild
     private hold_id = 0; // While an animation runs, the rebuild waits
 
     /** Highlights a trash zone while a window is dragged over it. */
@@ -190,6 +191,7 @@ export class WorkspaceView {
             'active-workspace-changed', () => this.queue_update(),
             'workspaces-reordered', () => this.queue_update(),
             'workspace-removed', (_wom: any, index: number) => this.animate_removal(index),
+            'workspace-added', (_wom: any, index: number) => { this.added = index; },
             this,
         );
         (global as any).display.connectObject(
@@ -473,7 +475,10 @@ export class WorkspaceView {
             this.hold_id = 0;
         }
         this.removed = false;
+        const known = new Set(this.clones.keys());
         this.clones.clear();
+        const added = this.added;
+        this.added = -1;
 
         this.untrack();
         const previous = this.columns[0];
@@ -520,6 +525,26 @@ export class WorkspaceView {
             // On the menu page the workspace is hidden; leave the page to show it.
             this.ext.menu?.close();
         });
+
+        // New windows and workspaces fade in, unless the whole column has just appeared.
+        if (scrolled === null) return;
+        for (const [w, clones] of this.clones) {
+            if (known.has(w)) continue;
+            for (const clone of clones) {
+                clone.opacity = 0;
+                (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+            }
+        }
+        const column = this.columns[0];
+        const mini = column.minis[added];
+        if (!mini) return;
+        const ease = { duration: REMOVE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD };
+        mini.opacity = 0;
+        (mini as any).ease({ opacity: 255, ...ease });
+        for (const below of column.minis.slice(added + 1)) {
+            below.translation_y = -(mini.height + SPACING);
+            (below as any).ease({ translation_y: 0, ...ease });
+        }
     }
 
     /**
