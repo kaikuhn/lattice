@@ -45,6 +45,10 @@ const FADE = 24; // The faded top and bottom edge of the scrolling miniatures, a
 const EDGE = 48; // How far from the top or bottom edge a dragged window scrolls the miniatures
 const EDGE_SPEED = 12; // Pixels per frame at the very edge
 const SCROLL_TIME = 250; // ms, to scroll the active miniature into view
+const CLOSE_TIME = 150; // ms, a closed window fades out in its miniature, a new one fades in
+const SETTLE_TIME = 150; // ms without a move or resize, after which a moved window counts as tiled
+const SETTLE_MAX = 1000; // ms, a moved window fades in after this at the latest
+const REMOVE_TIME = 200; // ms, a removed or added workspace's miniature fades and the ones below move
 
 const wom = (global as any).workspace_manager;
 
@@ -158,6 +162,12 @@ export class WorkspaceView {
     private scroll_to: number | null = null; // Where the miniatures glide to, until they are there
     private scroll_speed = 0; // Of the scrolling during a drag, in pixels per frame
     private scroll_id = 0;
+    private clones = new Map<Meta.Window, Clutter.Actor[]>(); // The window clones in the miniatures
+    private moved = new Set<Meta.Window>(); // Windows dropped on another workspace, to settle in the next rebuild
+    private removed = false; // A workspace's removal is already being animated
+    private added = -1; // A workspace added at this index, animated by the next rebuild
+    private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // Windows moved to another workspace, hidden until tiled
+    private hold_id = 0; // While an animation runs, the rebuild waits
 
     /** Highlights a trash zone while a window is dragged over it. */
     private drag_monitor = {
@@ -184,6 +194,8 @@ export class WorkspaceView {
             'notify::n-workspaces', () => this.queue_update(),
             'active-workspace-changed', () => this.queue_update(),
             'workspaces-reordered', () => this.queue_update(),
+            'workspace-removed', (_wom: any, index: number) => this.animate_removal(index),
+            'workspace-added', (_wom: any, index: number) => { this.added = index; },
             this,
         );
         (global as any).display.connectObject(
@@ -207,6 +219,11 @@ export class WorkspaceView {
         this.untrack();
         DND.removeDragMonitor(this.drag_monitor);
         this.stop_scroll();
+        if (this.hold_id) {
+            GLib.source_remove(this.hold_id);
+            this.hold_id = 0;
+        }
+        for (const w of [...this.settling.keys()]) this.end_settle(w);
         if (this.update_id) {
             later_remove(this.update_id);
             this.update_id = 0;
@@ -393,9 +410,87 @@ export class WorkspaceView {
         // Before the next frame: an idle callback would wait until running window animations end.
         this.update_id = later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this.update_id = 0;
+            // The end of the animation rebuilds them anyway.
+            if (!this.hold_id) this.update();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Rebuilds the miniatures after `time` ms, once an animation in them has ended. */
+    private hold(time: number) {
+        if (this.hold_id) GLib.source_remove(this.hold_id);
+        this.hold_id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, time, () => {
+            this.hold_id = 0;
             this.update();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    /** Fades a closed window out in the miniatures before they are rebuilt without it. */
+    private fade_window(w: Meta.Window) {
+        const clones = this.clones.get(w);
+        if (!clones || this.dragging) {
+            this.queue_update();
+            return;
+        }
+        this.clones.delete(w);
+        for (const clone of clones) {
+            (clone as any).ease({ opacity: 0, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        }
+        this.hold(CLOSE_TIME);
+    }
+
+    /**
+     * Keeps a window moved to another workspace hidden in the miniatures until it
+     * stops moving and resizing, so its way into its new tile is not shown, then
+     * fades it in.
+     */
+    private settle(w: Meta.Window) {
+        const state = { ids: [] as number[], timer: 0, start: GLib.get_monotonic_time() };
+        const restart = () => {
+            if (state.timer) GLib.source_remove(state.timer);
+            const left = SETTLE_MAX - (GLib.get_monotonic_time() - state.start) / 1000;
+            state.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(0, Math.min(SETTLE_TIME, left)), () => {
+                state.timer = 0;
+                this.end_settle(w);
+                for (const clone of this.clones.get(w) ?? []) {
+                    (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        state.ids = [w.connect('position-changed', restart), w.connect('size-changed', restart)];
+        this.settling.set(w, state);
+        restart();
+    }
+
+    private end_settle(w: Meta.Window) {
+        const state = this.settling.get(w);
+        if (!state) return;
+        for (const id of state.ids) w.disconnect(id);
+        if (state.timer) GLib.source_remove(state.timer);
+        this.settling.delete(w);
+    }
+
+    /**
+     * Fades the miniature of the removed workspace `index` out while the ones below
+     * move up into its place, then rebuilds them. Several removals at once, or one
+     * during a drag, rebuild them at once.
+     */
+    private animate_removal(index: number) {
+        const column = this.columns[0];
+        const mini = column?.minis[index];
+        if (!mini || this.removed || this.dragging) {
+            if (column) this.update();
+            return;
+        }
+        this.removed = true;
+        const ease = { duration: REMOVE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD };
+        (mini as any).ease({ opacity: 0, ...ease });
+        for (const below of column.minis.slice(index + 1)) {
+            (below as any).ease({ translation_y: -(mini.height + SPACING), ...ease });
+        }
+        this.hold(REMOVE_TIME);
     }
 
     private untrack() {
@@ -410,6 +505,19 @@ export class WorkspaceView {
             this.update_after_drag = true;
             return;
         }
+
+        // Rebuilt now, so an animation still running is cut short.
+        if (this.hold_id) {
+            GLib.source_remove(this.hold_id);
+            this.hold_id = 0;
+        }
+        this.removed = false;
+        const known = new Set(this.clones.keys());
+        this.clones.clear();
+        const moved = this.moved;
+        this.moved = new Set();
+        const added = this.added;
+        this.added = -1;
 
         this.untrack();
         const previous = this.columns[0];
@@ -430,7 +538,7 @@ export class WorkspaceView {
             const ws = wom.get_workspace_by_index(i);
             ws.connectObject(
                 'window-added', () => this.queue_update(),
-                'window-removed', () => this.queue_update(),
+                'window-removed', (_ws: any, w: Meta.Window) => this.fade_window(w),
                 this,
             );
             this.tracked.push(ws);
@@ -456,6 +564,32 @@ export class WorkspaceView {
             // On the menu page the workspace is hidden; leave the page to show it.
             this.ext.menu?.close();
         });
+
+        // New windows, windows moved to another workspace and new workspaces fade in,
+        // unless the whole column has just appeared.
+        if (scrolled === null) return;
+        for (const [w, clones] of this.clones) {
+            const settle = moved.has(w) || this.settling.has(w);
+            if (known.has(w) && !settle) continue;
+            for (const clone of clones) clone.opacity = 0;
+            if (!settle) {
+                for (const clone of clones) {
+                    (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+                }
+            } else if (!this.settling.has(w)) {
+                this.settle(w);
+            }
+        }
+        const column = this.columns[0];
+        const mini = column.minis[added];
+        if (!mini) return;
+        const ease = { duration: REMOVE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD };
+        mini.opacity = 0;
+        (mini as any).ease({ opacity: 255, ...ease });
+        for (const below of column.minis.slice(added + 1)) {
+            below.translation_y = -(mini.height + SPACING);
+            (below as any).ease({ translation_y: 0, ...ease });
+        }
     }
 
     /**
@@ -638,7 +772,9 @@ export class WorkspaceView {
         for (const w of (global as any).display.sort_windows_by_stacking(metas)) {
             const real = w.get_compositor_private();
             if (!real) continue;
-            desktop.add_child(this.window_clone(w, real, clicked));
+            const clone = this.window_clone(w, real, clicked);
+            desktop.add_child(clone);
+            this.clones.set(w, [...this.clones.get(w) ?? [], clone]);
             if (this.selected.has(w)) desktop.add_child(this.selection_highlight(w));
         }
 
@@ -660,6 +796,7 @@ export class WorkspaceView {
                 const w: Meta.Window | undefined = source?.meta_window;
                 if (!w || w.is_on_all_workspaces() || w.get_workspace()?.index() === index) return false;
                 w.change_workspace_by_index(index, false);
+                this.moved.add(w);
                 this.ext.workspaces.leave_if_empty(w.get_window_type());
                 return true;
             },
@@ -762,7 +899,11 @@ export class WorkspaceView {
     private move_to_new_workspace(meta: Meta.Window, index: number) {
         const active = wom.get_active_workspace_index();
         this.ext.workspaces.insert_workspace(index);
+        // GNOME reports the workspace as added at the end, as Lattice appends one and
+        // moves the windows from `index` on one workspace further.
+        this.added = index;
         meta.change_workspace_by_index(index, false);
+        this.moved.add(meta);
         if (active >= index) wom.get_workspace_by_index(active + 1)?.activate(global.get_current_time());
         this.ext.workspaces.leave_if_empty(meta.get_window_type());
     }
