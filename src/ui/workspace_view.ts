@@ -580,8 +580,9 @@ export class WorkspaceView {
                 this.settle(w);
             }
         }
-        // A workspace not shown before is new, wherever it was inserted.
-        const added = this.shown.findIndex((ws) => !before.includes(ws));
+        // A workspace not shown before is new, wherever it was inserted. A column that
+        // just appears has nothing to compare with.
+        const added = before.length ? this.shown.findIndex((ws) => !before.includes(ws)) : -1;
         const column = this.columns[0];
         const mini = column.minis[added];
         if (!mini) return;
