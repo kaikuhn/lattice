@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../../src/core/ecs.js';
+import Meta from 'gi://Meta';
 
 // workspaces.ts imports the panel indicator from extension.ts, which would load the whole extension.
 vi.mock('../../src/extension.js', () => ({ indicator: null }));
+
+// The directions move_workspace() compares; the stub would return a new object on every access.
+vi.mock('gi://Meta', async (original) => {
+    const directions: Record<PropertyKey, unknown> = { DisplayDirection: { UP: 0, DOWN: 1 }, MotionDirection: { UP: -1, DOWN: -2 } };
+    const stub = ((await original()) as any).default;
+    return { default: new Proxy(stub, { get: (t, p) => directions[p] ?? Reflect.get(t, p) }) };
+});
 
 // Mutter's workspace list, read by workspaces.ts when it is loaded.
 const wom = vi.hoisted(() => {
@@ -63,5 +71,58 @@ describe('Workspaces', () => {
         expect([...workspaces.disabled_workspaces]).toEqual([c]);
         expect([...ext.workspace_active.keys()]).toEqual([c]);
         expect(saved.at(-1)).toBe('[1]');
+    });
+});
+
+describe('Workspaces.move_workspace', () => {
+    // A stand-in for Meta.Workspace with `n` windows, recording a switch to it.
+    function occupied(n: number): any {
+        const ws = { n_windows: n, index: () => wom.list.indexOf(ws), activated: false, activate_with_focus: () => { ws.activated = true; } };
+        return ws;
+    }
+
+    // The focused window on `ws`; moving it changes its workspace.
+    function move(ws: any, direction: number): any {
+        const win = {
+            activate_after_move: false,
+            meta: {
+                workspace: ws,
+                get_workspace: () => win.meta.workspace,
+                get_monitor: () => 0,
+                get_work_area_for_monitor: () => null,
+                change_workspace_by_index: (i: number) => { win.meta.workspace = wom.list[i]; },
+            },
+        };
+        const ext = {
+            ...fake_ext([]),
+            focus_window: () => win,
+            size_signals_block: () => {},
+            size_signals_unblock: () => {},
+            settings: { dynamic_workspaces: () => true },
+        };
+        new Workspaces(ext).move_workspace(direction);
+        return win.meta.workspace;
+    }
+
+    it('moves a window down to the next workspace', () => {
+        const [a, b, c, empty] = [occupied(1), occupied(1), occupied(1), occupied(0)];
+        wom.list = [a, b, c, empty];
+
+        expect(move(b, Meta.DisplayDirection.DOWN)).toBe(c);
+        expect(wom.list.length).toBe(4);
+    });
+
+    it('moves a window up to the previous workspace', () => {
+        const [a, b, c, empty] = [occupied(1), occupied(1), occupied(1), occupied(0)];
+        wom.list = [a, b, c, empty];
+
+        expect(move(c, Meta.DisplayDirection.UP)).toBe(b);
+    });
+
+    it('keeps the only window of the last occupied workspace where it is', () => {
+        const [a, b, empty] = [occupied(1), occupied(1), occupied(0)];
+        wom.list = [a, b, empty];
+
+        expect(move(b, Meta.DisplayDirection.DOWN)).toBe(b);
     });
 });
