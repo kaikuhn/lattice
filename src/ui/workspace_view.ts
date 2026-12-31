@@ -163,7 +163,7 @@ export class WorkspaceView {
     private scroll_speed = 0; // Of the scrolling during a drag, in pixels per frame
     private scroll_id = 0;
     private clones = new Map<Meta.Window, Clutter.Actor[]>(); // The window clones in the miniatures
-    private homes = new Map<Meta.Window, Meta.Workspace>(); // The workspace each window was shown on
+    private moved = new Set<Meta.Window>(); // Windows dropped on another workspace, to settle in the next rebuild
     private removed = false; // A workspace's removal is already being animated
     private added = -1; // A workspace added at this index, animated by the next rebuild
     private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // Windows moved to another workspace, hidden until tiled
@@ -512,9 +512,10 @@ export class WorkspaceView {
             this.hold_id = 0;
         }
         this.removed = false;
-        const known = this.homes;
-        this.homes = new Map();
+        const known = new Set(this.clones.keys());
         this.clones.clear();
+        const moved = this.moved;
+        this.moved = new Set();
         const added = this.added;
         this.added = -1;
 
@@ -568,10 +569,10 @@ export class WorkspaceView {
         // unless the whole column has just appeared.
         if (scrolled === null) return;
         for (const [w, clones] of this.clones) {
-            const home = known.get(w);
-            if (home === this.homes.get(w) && !this.settling.has(w)) continue;
+            const settle = moved.has(w) || this.settling.has(w);
+            if (known.has(w) && !settle) continue;
             for (const clone of clones) clone.opacity = 0;
-            if (home === undefined) {
+            if (!settle) {
                 for (const clone of clones) {
                     (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
                 }
@@ -774,7 +775,6 @@ export class WorkspaceView {
             const clone = this.window_clone(w, real, clicked);
             desktop.add_child(clone);
             this.clones.set(w, [...this.clones.get(w) ?? [], clone]);
-            this.homes.set(w, ws);
             if (this.selected.has(w)) desktop.add_child(this.selection_highlight(w));
         }
 
@@ -796,6 +796,7 @@ export class WorkspaceView {
                 const w: Meta.Window | undefined = source?.meta_window;
                 if (!w || w.is_on_all_workspaces() || w.get_workspace()?.index() === index) return false;
                 w.change_workspace_by_index(index, false);
+                this.moved.add(w);
                 this.ext.workspaces.leave_if_empty(w.get_window_type());
                 return true;
             },
@@ -898,7 +899,11 @@ export class WorkspaceView {
     private move_to_new_workspace(meta: Meta.Window, index: number) {
         const active = wom.get_active_workspace_index();
         this.ext.workspaces.insert_workspace(index);
+        // GNOME reports the workspace as added at the end, as Lattice appends one and
+        // moves the windows from `index` on one workspace further.
+        this.added = index;
         meta.change_workspace_by_index(index, false);
+        this.moved.add(meta);
         if (active >= index) wom.get_workspace_by_index(active + 1)?.activate(global.get_current_time());
         this.ext.workspaces.leave_if_empty(meta.get_window_type());
     }
