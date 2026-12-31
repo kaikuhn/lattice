@@ -46,6 +46,8 @@ const EDGE = 48; // How far from the top or bottom edge a dragged window scrolls
 const EDGE_SPEED = 12; // Pixels per frame at the very edge
 const SCROLL_TIME = 250; // ms, to scroll the active miniature into view
 const CLOSE_TIME = 150; // ms, a closed window fades out in its miniature, a new one fades in
+const SETTLE_TIME = 150; // ms without a move or resize, after which a new window counts as tiled
+const SETTLE_MAX = 1000; // ms, a new window fades in after this at the latest
 const REMOVE_TIME = 200; // ms, a removed or added workspace's miniature fades and the ones below move
 
 const wom = (global as any).workspace_manager;
@@ -163,6 +165,7 @@ export class WorkspaceView {
     private clones = new Map<Meta.Window, Clutter.Actor[]>(); // The window clones in the miniatures
     private removed = false; // A workspace's removal is already being animated
     private added = -1; // A workspace added at this index, animated by the next rebuild
+    private settling = new Map<Meta.Window, { ids: number[]; timer: number; start: number }>(); // New windows, hidden until tiled
     private hold_id = 0; // While an animation runs, the rebuild waits
 
     /** Highlights a trash zone while a window is dragged over it. */
@@ -219,6 +222,7 @@ export class WorkspaceView {
             GLib.source_remove(this.hold_id);
             this.hold_id = 0;
         }
+        for (const w of [...this.settling.keys()]) this.end_settle(w);
         if (this.update_id) {
             later_remove(this.update_id);
             this.update_id = 0;
@@ -436,6 +440,37 @@ export class WorkspaceView {
     }
 
     /**
+     * Keeps a new window hidden in the miniatures until it stops moving and resizing,
+     * so its way into its tile is not shown, then fades it in.
+     */
+    private settle(w: Meta.Window) {
+        const state = { ids: [] as number[], timer: 0, start: GLib.get_monotonic_time() };
+        const restart = () => {
+            if (state.timer) GLib.source_remove(state.timer);
+            const left = SETTLE_MAX - (GLib.get_monotonic_time() - state.start) / 1000;
+            state.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(0, Math.min(SETTLE_TIME, left)), () => {
+                state.timer = 0;
+                this.end_settle(w);
+                for (const clone of this.clones.get(w) ?? []) {
+                    (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        state.ids = [w.connect('position-changed', restart), w.connect('size-changed', restart)];
+        this.settling.set(w, state);
+        restart();
+    }
+
+    private end_settle(w: Meta.Window) {
+        const state = this.settling.get(w);
+        if (!state) return;
+        for (const id of state.ids) w.disconnect(id);
+        if (state.timer) GLib.source_remove(state.timer);
+        this.settling.delete(w);
+    }
+
+    /**
      * Fades the miniature of the removed workspace `index` out while the ones below
      * move up into its place, then rebuilds them. Several removals at once, or one
      * during a drag, rebuild them at once.
@@ -529,11 +564,9 @@ export class WorkspaceView {
         // New windows and workspaces fade in, unless the whole column has just appeared.
         if (scrolled === null) return;
         for (const [w, clones] of this.clones) {
-            if (known.has(w)) continue;
-            for (const clone of clones) {
-                clone.opacity = 0;
-                (clone as any).ease({ opacity: 255, duration: CLOSE_TIME, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
-            }
+            if (known.has(w) && !this.settling.has(w)) continue;
+            if (!this.settling.has(w)) this.settle(w);
+            for (const clone of clones) clone.opacity = 0;
         }
         const column = this.columns[0];
         const mini = column.minis[added];
